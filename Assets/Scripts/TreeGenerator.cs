@@ -5,7 +5,7 @@ using UnityEngine;
 namespace FruitTree
 {
     /// <summary>Seeded orchard tree: one merged wood mesh, one merged leaf mesh, separate pickable fruit.</summary>
-    public sealed class TreeGenerator : MonoBehaviour
+    public sealed partial class TreeGenerator : MonoBehaviour
     {
         [SerializeField] private int seed = 122;
         [SerializeField, Range(8, 300)] private int appleCount = 30;
@@ -124,7 +124,8 @@ namespace FruitTree
             HarvestChanged?.Invoke(HarvestedCount, appleCount);
         }
 
-        public void Generate()
+        /// <summary>Removes every part of the current tree, leaving an empty spot.</summary>
+        public void ClearTree()
         {
             CancelRebloom();
             for (int i = transform.childCount - 1; i >= 0; i--)
@@ -141,10 +142,10 @@ namespace FruitTree
             ReleaseResources();
             blossomObject = null;
             HarvestedCount = 0;
-            if (Application.isPlaying && SystemInfo.systemMemorySize > 0 && SystemInfo.systemMemorySize < 3000)
-                leavesPerCluster = Mathf.Min(leavesPerCluster, 8);
-            random = new System.Random(seed);
-            FruitSpeciesProfile profile = FruitSpeciesProfile.Get(speciesId);
+        }
+
+        private Texture2D LoadLeafArt()
+        {
             // Photographic foliage already includes green pigment. Multiplying
             // it by the procedural green vertex tint makes it muddy/dark.
             // Resolve the optional artwork once before building any leaves.
@@ -155,6 +156,51 @@ namespace FruitTree
             // Every species shares the real photo leaf, tinted to its own green.
             if (leafArt == null)
                 leafArt = Resources.Load<Texture2D>("TreeTextures/Leaves/apple");
+            return leafArt;
+        }
+
+        private Material CreateBarkMaterial()
+        {
+            var barkMaterial = Track(VertexMaterial("Wood", Color.white));
+            if (barkMaterial.HasProperty("_MainTex"))
+            {
+                Texture2D barkArt = Resources.Load<Texture2D>("TreeTextures/Bark");
+                barkMaterial.SetTexture("_MainTex", barkArt != null ? barkArt :
+                    Track(BarkTexture.Create()));
+            }
+            return barkMaterial;
+        }
+
+        private Material CreateLeafMaterial(Texture2D leafArt)
+        {
+            var leafMaterial = Track(VertexMaterial("Leaves", Color.white));
+            if (leafMaterial.HasProperty("_Wind"))
+                leafMaterial.SetFloat("_Wind", ReducedMotion ? .008f : .045f);
+            if (leafMaterial.HasProperty("_AmbientLight")) leafMaterial.SetFloat("_AmbientLight", .72f);
+            if (leafMaterial.HasProperty("_LeafTranslucency"))
+                leafMaterial.SetFloat("_LeafTranslucency", .28f);
+            if (leafMaterial.HasProperty("_Cull")) leafMaterial.SetFloat("_Cull", 0f);
+            // Alpha artwork is optional. The original opaque geometry remains
+            // the default, while picking still uses the canopy MeshCollider.
+            if (leafArt != null)
+            {
+                if (leafMaterial.HasProperty("_MainTex"))
+                    leafMaterial.SetTexture("_MainTex", leafArt);
+                if (leafMaterial.HasProperty("_AlphaCutoff"))
+                    leafMaterial.SetFloat("_AlphaCutoff", .45f);
+            }
+            return leafMaterial;
+        }
+
+        public void Generate()
+        {
+            ClearTree();
+            YoungGrowth = 1f;
+            if (Application.isPlaying && SystemInfo.systemMemorySize > 0 && SystemInfo.systemMemorySize < 3000)
+                leavesPerCluster = Mathf.Min(leavesPerCluster, 8);
+            random = new System.Random(seed);
+            FruitSpeciesProfile profile = FruitSpeciesProfile.Get(speciesId);
+            Texture2D leafArt = LoadLeafArt();
             bool texturedLeaves = leafArt != null;
             var wood = new ProceduralMesh();
             var foliage = new ProceduralMesh();
@@ -410,31 +456,8 @@ namespace FruitTree
                 fruitAnchors[i] = fruitAnchors[index];
                 fruitAnchors[index] = swap;
             }
-            var barkMaterial = Track(VertexMaterial("Wood", Color.white));
-            if (barkMaterial.HasProperty("_MainTex"))
-            {
-                Texture2D barkArt = Resources.Load<Texture2D>("TreeTextures/Bark");
-                barkMaterial.SetTexture("_MainTex", barkArt != null ? barkArt :
-                    Track(BarkTexture.Create()));
-            }
-            MakeMeshObject("Merged Wood", Track(wood.Build("Wood")), barkMaterial);
-            var leafMaterial = Track(VertexMaterial("Leaves", Color.white));
-            if (leafMaterial.HasProperty("_Wind"))
-                leafMaterial.SetFloat("_Wind", ReducedMotion ? .008f : .045f);
-            if (leafMaterial.HasProperty("_AmbientLight")) leafMaterial.SetFloat("_AmbientLight", .72f);
-            if (leafMaterial.HasProperty("_LeafTranslucency"))
-                leafMaterial.SetFloat("_LeafTranslucency", .28f);
-            if (leafMaterial.HasProperty("_Cull")) leafMaterial.SetFloat("_Cull", 0f);
-            // Alpha artwork is optional. The original opaque geometry remains
-            // the default, while picking still uses the canopy MeshCollider.
-            if (leafArt != null)
-            {
-                if (leafMaterial.HasProperty("_MainTex"))
-                    leafMaterial.SetTexture("_MainTex", leafArt);
-                if (leafMaterial.HasProperty("_AlphaCutoff"))
-                    leafMaterial.SetFloat("_AlphaCutoff", .45f);
-            }
-            MakeMeshObject("Merged Leaves", Track(foliage.Build("Leaves")), leafMaterial);
+            MakeMeshObject("Merged Wood", Track(wood.Build("Wood")), CreateBarkMaterial());
+            MakeMeshObject("Merged Leaves", Track(foliage.Build("Leaves")), CreateLeafMaterial(leafArt));
             Mesh appleMesh = Track(profile.CreateFruitMesh());
             Color fruitColor = photoTree ? profile.FruitColor * profile.PhotoFruitTint :
                 profile.FruitColor;
@@ -617,12 +640,7 @@ namespace FruitTree
             // A single merged blossom mesh instead of hundreds of particle
             // emitters/GameObjects. Kept dormant and reused for further rounds.
             var flowers = new ProceduralMesh();
-            Color petal = speciesId == "cherry" || speciesId == "plum" ?
-                new Color(.97f, .80f, .85f) :
-                speciesId == "apricot" ? new Color(1f, .89f, .79f) :
-                speciesId == "pomegranate" ? new Color(.96f, .72f, .70f) :
-                speciesId == "pear" ? new Color(.97f, .98f, .92f) :
-                new Color(.98f, .90f, .86f);
+            Color petal = PetalColor();
             for (int i = 0; i < apples.Count; i++)
             {
                 Apple fruit = apples[i];

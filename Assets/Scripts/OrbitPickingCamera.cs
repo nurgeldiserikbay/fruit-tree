@@ -50,13 +50,44 @@ namespace FruitTree
             FitTreeInPortrait();
         }
 
+        // The orchard's limits; the garden's small young trees widen them.
+        private float focusMin = MinimumFocusHeight, focusMax = MaximumFocusHeight;
+        private float distanceMin = MinimumOrbitDistance, distanceMax = MaximumOrbitDistance;
+        private float homePitch = HomePitch, heightPerScreen = 6.5f;
+        private bool closeUp;
+
+        /// <summary>
+        /// Garden close-up: a sprout is a few dozen centimetres tall, so the
+        /// camera may come down and much nearer. Off again for the orchard.
+        /// </summary>
+        public void SetCloseUp(bool on)
+        {
+            closeUp = on;
+            focusMin = on ? .2f : MinimumFocusHeight;
+            distanceMin = on ? 1.1f : MinimumOrbitDistance;
+            homePitch = on ? 20f : HomePitch;
+            heightPerScreen = on ? 3.2f : 6.5f;
+            wantedPitch = pitch = homePitch;
+        }
+
         /// <summary>Frames the entire tree at launch regardless of mobile aspect ratio.</summary>
-        public void FitTreeInPortrait()
+        public void FitTreeInPortrait() => FitTreeInPortrait(false);
+
+        /// <summary>Frames the tree; <paramref name="smooth"/> glides there instead of jumping.</summary>
+        public void FitTreeInPortrait(bool smooth)
         {
             if (target == null) return;
             if (viewCamera == null) viewCamera = GetComponent<Camera>();
             Renderer[] renderers = target.GetComponentsInChildren<Renderer>();
-            if (renderers.Length == 0) return;
+            if (renderers.Length == 0)
+            {
+                // An empty garden bed: look at the soil.
+                if (!closeUp) return;
+                wantedFocusHeight = .45f;
+                wantedDistance = 2.2f;
+                if (!smooth) { focusHeight = wantedFocusHeight; distance = wantedDistance; ApplyCameraTransform(); }
+                return;
+            }
             Bounds bounds = renderers[0].bounds;
             for (int i = 1; i < renderers.Length; i++)
                 bounds.Encapsulate(renderers[i].bounds);
@@ -72,11 +103,12 @@ namespace FruitTree
                 radial + bounds.extents.y / verticalTan);
             // Start close: the crown fills the portrait screen and the player
             // orbits to reach its sides instead of viewing the tree from afar.
-            framedDistance = Mathf.Clamp(framedDistance * 1.12f,
-                NearestStartDistance, FarthestStartDistance);
-            wantedFocusHeight = Mathf.Clamp(bounds.center.y, MinimumFocusHeight, 4.1f);
-            focusHeight = wantedFocusHeight;
+            framedDistance = closeUp ? Mathf.Clamp(framedDistance * 1.05f, distanceMin, FarthestStartDistance) :
+                Mathf.Clamp(framedDistance * 1.12f, NearestStartDistance, FarthestStartDistance);
+            wantedFocusHeight = Mathf.Clamp(bounds.center.y, focusMin, 4.1f);
             wantedDistance = framedDistance;
+            if (smooth) return;
+            focusHeight = wantedFocusHeight;
             distance = framedDistance;
             ApplyCameraTransform(); // Home backdrop must be framed before input is disabled.
         }
@@ -192,11 +224,11 @@ namespace FruitTree
                 if (pinching)
                 {
                     wantedDistance = Mathf.Clamp(wantedDistance - (newGap - oldGap) * .009f,
-                        MinimumOrbitDistance, MaximumOrbitDistance);
+                        distanceMin, distanceMax);
                     // A two-finger vertical slide can inspect upper or lower branches.
                     float verticalSlide = (a.deltaPosition.y + b.deltaPosition.y) * .5f;
                     wantedFocusHeight = Mathf.Clamp(wantedFocusHeight - verticalSlide * .005f,
-                        MinimumFocusHeight, MaximumFocusHeight);
+                        focusMin, focusMax);
                 }
                 pinching = true;
                 // The old one-finger gesture must never finish as a tap after
@@ -272,10 +304,10 @@ namespace FruitTree
             if (Input.GetMouseButtonUp(0) && tracking) End(pos, -1);
             if (Input.mouseScrollDelta.y != 0)
                 wantedDistance = Mathf.Clamp(wantedDistance - Input.mouseScrollDelta.y * .5f,
-                    MinimumOrbitDistance, MaximumOrbitDistance);
+                    distanceMin, distanceMax);
             if (Input.GetKey(KeyCode.LeftShift) && Input.GetMouseButton(1))
                 wantedFocusHeight = Mathf.Clamp(wantedFocusHeight + Input.GetAxis("Mouse Y") * .18f,
-                    MinimumFocusHeight, MaximumFocusHeight);
+                    focusMin, focusMax);
         }
 
         private void Begin(Vector2 position)
@@ -293,8 +325,8 @@ namespace FruitTree
             if (moved)
             {
                 wantedYaw += delta.x * sensitivity;
-                ApplyVerticalDrag(delta.y, 6.5f / Mathf.Max(480f, Screen.height), sensitivity,
-                    ref wantedFocusHeight, ref wantedPitch);
+                ApplyVerticalDrag(delta.y, heightPerScreen / Mathf.Max(480f, Screen.height), sensitivity,
+                    ref wantedFocusHeight, ref wantedPitch, focusMin, focusMax, homePitch);
             }
             lastPointer = position;
         }
@@ -306,18 +338,25 @@ namespace FruitTree
         public static void ApplyVerticalDrag(float pixels, float heightPerPixel,
             float degreesPerPixel, ref float height, ref float orbitPitch)
         {
+            ApplyVerticalDrag(pixels, heightPerPixel, degreesPerPixel, ref height, ref orbitPitch,
+                MinimumFocusHeight, MaximumFocusHeight, HomePitch);
+        }
+
+        public static void ApplyVerticalDrag(float pixels, float heightPerPixel,
+            float degreesPerPixel, ref float height, ref float orbitPitch,
+            float lowest, float highest, float levelPitch)
+        {
             float remaining = pixels;
-            if (degreesPerPixel > 0f && remaining * (orbitPitch - HomePitch) > 0f)
+            if (degreesPerPixel > 0f && remaining * (orbitPitch - levelPitch) > 0f)
             {
-                float toHome = (orbitPitch - HomePitch) / degreesPerPixel;
+                float toHome = (orbitPitch - levelPitch) / degreesPerPixel;
                 float used = Mathf.Abs(remaining) < Mathf.Abs(toHome) ? remaining : toHome;
                 orbitPitch -= used * degreesPerPixel;
                 remaining -= used;
             }
             if (heightPerPixel > 0f)
             {
-                float next = Mathf.Clamp(height - remaining * heightPerPixel,
-                    MinimumFocusHeight, MaximumFocusHeight);
+                float next = Mathf.Clamp(height - remaining * heightPerPixel, lowest, highest);
                 remaining -= (height - next) / heightPerPixel;
                 height = next;
             }

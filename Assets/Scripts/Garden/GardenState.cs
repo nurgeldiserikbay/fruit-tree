@@ -10,7 +10,7 @@ namespace FruitTree.Garden
         public string speciesId = "";
         /// <summary>UTC ticks when the seed went into the ground (or the last harvest ended).</summary>
         public long plantedTicks;
-        /// <summary>Extra growth earned by watering, in seconds.</summary>
+        /// <summary>Extra growth already earned by past waterings and sunshine, in seconds.</summary>
         public long bonusSeconds;
         public long lastWateredTicks;
         /// <summary>True once the fruit of the current round has all been picked.</summary>
@@ -28,7 +28,10 @@ namespace FruitTree.Garden
     [Serializable]
     public sealed class GardenSaveData
     {
-        public int schemaVersion = 1;
+        public int schemaVersion = 2;
+        /// <summary>The local day of the last sunshine boost, and how many were used that day.</summary>
+        public int sunDay;
+        public int sunUsed;
         public List<GardenSeedData> seeds = new List<GardenSeedData>();
         public List<GardenPlotData> plots = new List<GardenPlotData>();
     }
@@ -38,8 +41,10 @@ namespace FruitTree.Garden
     /// <summary>
     /// The calm garden: seeds come from fully picked orchard trees, a planted
     /// seed grows by itself in real time and never wilts or dies. Watering is
-    /// optional and only makes it grow a little sooner. Ripe fruit can be picked;
-    /// afterwards the tree rests and fruits again later. Pure logic, no Unity.
+    /// optional: moist soil makes the tree grow faster for a few hours, never in
+    /// one jump. Sunshine (an optional short video) saves a little waiting. Ripe
+    /// fruit can be picked; afterwards the tree rests and fruits again later.
+    /// Pure logic, no Unity.
     /// </summary>
     public sealed class GardenState
     {
@@ -47,8 +52,13 @@ namespace FruitTree.Garden
         public const int FruitPerTree = 60;
         public static readonly TimeSpan GrowTime = TimeSpan.FromHours(36);
         public static readonly TimeSpan RestTime = TimeSpan.FromHours(20);
-        public static readonly TimeSpan WaterBonus = TimeSpan.FromHours(3);
-        public static readonly TimeSpan WaterPause = TimeSpan.FromHours(1);
+        /// <summary>How long watered soil stays moist; it can be watered again once dry.</summary>
+        public static readonly TimeSpan MoistTime = TimeSpan.FromHours(4);
+        /// <summary>Growth speed while the soil is moist (1 = normal).</summary>
+        public const double MoistGrowthRate = 1.5;
+        /// <summary>Waiting saved by one sunshine boost.</summary>
+        public static readonly TimeSpan SunBoost = TimeSpan.FromHours(2);
+        public const int SunPerDay = 3;
 
         private readonly GardenSaveData data;
 
@@ -64,6 +74,7 @@ namespace FruitTree.Garden
                 if (plot.pickedFruitIds == null) plot.pickedFruitIds = new List<string>();
                 if (plot.bonusSeconds < 0) plot.bonusSeconds = 0;
             }
+            data.schemaVersion = 2;
         }
 
         public GardenSaveData Data => data;
@@ -109,7 +120,7 @@ namespace FruitTree.Garden
             data.seeds.Add(new GardenSeedData { speciesId = species, count = count });
         }
 
-        // ---------- Planting, growing, watering ----------
+        // ---------- Planting and growing ----------
 
         public bool TryPlant(int plot, string species, DateTime nowUtc)
         {
@@ -132,6 +143,7 @@ namespace FruitTree.Garden
         {
             GardenPlotData bed = Plot(plot);
             if (string.IsNullOrEmpty(bed.speciesId)) return 0;
+            if (bed.harvested) return 1;
             return Math.Min(1.0, Elapsed(bed, nowUtc).TotalSeconds / GrowTime.TotalSeconds);
         }
 
@@ -140,7 +152,11 @@ namespace FruitTree.Garden
             GardenPlotData bed = Plot(plot);
             if (string.IsNullOrEmpty(bed.speciesId)) return GardenStage.Empty;
             if (bed.harvested) return GardenStage.Resting;
-            double growth = Growth(plot, nowUtc);
+            return StageAt(Growth(plot, nowUtc));
+        }
+
+        public static GardenStage StageAt(double growth)
+        {
             if (growth >= 1.0) return GardenStage.Fruit;
             if (growth >= .85) return GardenStage.Blossom;
             if (growth >= .5) return GardenStage.YoungTree;
@@ -155,44 +171,81 @@ namespace FruitTree.Garden
             if (string.IsNullOrEmpty(bed.speciesId)) return TimeSpan.Zero;
             TimeSpan goal = bed.harvested ? RestTime : GrowTime;
             TimeSpan left = goal - Elapsed(bed, nowUtc);
-            return left > TimeSpan.Zero ? left : TimeSpan.Zero;
+            if (left <= TimeSpan.Zero) return TimeSpan.Zero;
+            // While the soil is moist the clock runs faster too.
+            TimeSpan moist = SoilMoistFor(plot, nowUtc);
+            TimeSpan fastPart = TimeSpan.FromTicks((long)(moist.Ticks * MoistGrowthRate));
+            if (fastPart >= left) return TimeSpan.FromTicks((long)(left.Ticks / MoistGrowthRate));
+            return moist + (left - fastPart);
         }
 
-        /// <summary>The visible size of the tree: a small sprout grows to full size.</summary>
-        public float TreeScale(int plot, DateTime nowUtc)
-        {
-            GardenPlotData bed = Plot(plot);
-            if (string.IsNullOrEmpty(bed.speciesId)) return 0f;
-            if (bed.harvested) return 1f;
-            return (float)(.16 + .84 * Growth(plot, nowUtc));
-        }
+        // ---------- Watering ----------
 
         public bool CanWater(int plot, DateTime nowUtc)
         {
             if (!ValidPlot(plot)) return false;
             GardenStage stage = Stage(plot, nowUtc);
             if (stage == GardenStage.Empty || stage == GardenStage.Fruit) return false;
-            long last = Plot(plot).lastWateredTicks;
-            return last == 0 || nowUtc.Ticks < last || nowUtc - new DateTime(last, DateTimeKind.Utc) >= WaterPause;
+            return SoilMoistFor(plot, nowUtc) <= TimeSpan.Zero;
         }
 
-        /// <summary>Optional care: a little faster growth. The soil then stays moist for a while.</summary>
+        /// <summary>
+        /// Optional care: the soil stays moist for a few hours and the tree grows
+        /// faster meanwhile. Nothing jumps, and nothing is lost when it dries.
+        /// </summary>
         public bool TryWater(int plot, DateTime nowUtc)
         {
             if (!CanWater(plot, nowUtc)) return false;
             GardenPlotData bed = Plot(plot);
-            bed.bonusSeconds += (long)WaterBonus.TotalSeconds;
+            // The last moist spell is over: keep what it earned.
+            bed.bonusSeconds += (long)MoistExtra(bed, nowUtc).TotalSeconds;
             bed.lastWateredTicks = nowUtc.Ticks;
             return true;
         }
 
-        /// <summary>Time until watering helps again.</summary>
+        /// <summary>Time until the soil is dry again; zero when dry.</summary>
         public TimeSpan SoilMoistFor(int plot, DateTime nowUtc)
         {
             long last = Plot(plot).lastWateredTicks;
-            if (last == 0 || nowUtc.Ticks < last) return TimeSpan.Zero;
-            TimeSpan left = WaterPause - (nowUtc - new DateTime(last, DateTimeKind.Utc));
+            if (last == 0) return TimeSpan.Zero;
+            // A clock set backwards: the soil simply counts as just watered.
+            TimeSpan since = TimeSpan.FromTicks(Math.Max(0, nowUtc.Ticks - last));
+            TimeSpan left = MoistTime - since;
             return left > TimeSpan.Zero ? left : TimeSpan.Zero;
+        }
+
+        /// <summary>1 right after watering, fading to 0 as the soil dries.</summary>
+        public float Moisture(int plot, DateTime nowUtc)
+        {
+            return (float)(SoilMoistFor(plot, nowUtc).TotalSeconds / MoistTime.TotalSeconds);
+        }
+
+        // ---------- Sunshine ----------
+
+        public int SunLeft(int localDay)
+        {
+            return data.sunDay == localDay ? Math.Max(0, SunPerDay - data.sunUsed) : SunPerDay;
+        }
+
+        public bool CanSun(int plot, DateTime nowUtc, int localDay)
+        {
+            if (!ValidPlot(plot) || SunLeft(localDay) <= 0) return false;
+            GardenStage stage = Stage(plot, nowUtc);
+            return stage != GardenStage.Empty && stage != GardenStage.Fruit;
+        }
+
+        /// <summary>Saves a little waiting. The caller shows the tree growing into it.</summary>
+        public bool TrySun(int plot, DateTime nowUtc, int localDay)
+        {
+            if (!CanSun(plot, nowUtc, localDay)) return false;
+            if (data.sunDay != localDay)
+            {
+                data.sunDay = localDay;
+                data.sunUsed = 0;
+            }
+            data.sunUsed++;
+            Plot(plot).bonusSeconds += (long)SunBoost.TotalSeconds;
+            return true;
         }
 
         // ---------- Harvest ----------
@@ -223,6 +276,7 @@ namespace FruitTree.Garden
             // Planted far enough back that the tree counts as fully grown again.
             bed.plantedTicks = (nowUtc - GrowTime).Ticks;
             bed.bonusSeconds = 0;
+            bed.lastWateredTicks = 0;
             bed.pickedFruitIds.Clear();
             return true;
         }
@@ -239,7 +293,17 @@ namespace FruitTree.Garden
             // A clock set backwards never makes a tree shrink.
             long ticks = nowUtc.Ticks - bed.plantedTicks;
             if (ticks < 0) ticks = 0;
-            return TimeSpan.FromTicks(ticks) + TimeSpan.FromSeconds(Math.Max(0, bed.bonusSeconds));
+            return TimeSpan.FromTicks(ticks) + TimeSpan.FromSeconds(Math.Max(0, bed.bonusSeconds)) +
+                MoistExtra(bed, nowUtc);
+        }
+
+        /// <summary>The extra growth of the current (or last) moist spell, earned bit by bit.</summary>
+        private static TimeSpan MoistExtra(GardenPlotData bed, DateTime nowUtc)
+        {
+            if (bed.lastWateredTicks == 0) return TimeSpan.Zero;
+            long from = Math.Max(bed.lastWateredTicks, bed.plantedTicks);
+            long moist = Math.Min(Math.Max(0, nowUtc.Ticks - from), MoistTime.Ticks);
+            return TimeSpan.FromTicks((long)(moist * (MoistGrowthRate - 1.0)));
         }
 
         private static bool ValidPlot(int plot) => plot >= 0 && plot < PlotCount;

@@ -1,5 +1,14 @@
 # Fruit Tree development state
 
+## Garden: real saplings, gradual watering, sunshine (2026-11-28)
+
+- [x] **Young trees:** `TreeGenerator.GenerateYoung` (`TreeGenerator.Young.cs`) builds the tree for its growth instead of shrinking a grown one: a green 28 cm stalk with a few leaves, then side shoots one by one (lowest first), twigs, a sparse crown and blossom from 85 %. Every branch and leaf has fixed traits from a hash of the seed and grows in continuously, so the tree is rebuilt about ten times a second while it grows on screen and stays the same tree. A grown tree (fruit/rest) still uses `Generate`; ripening plays the orchard's blossom-and-fruit regrowth.
+- [x] **Watering:** no jump any more. Watered soil stays moist 4 h and the tree grows 1.5x meanwhile (2 h sooner per watering); it can drink again once dry. The soil bed darkens and pales back as it dries, water falls in an arc onto the soil, the tree sways once as it drinks.
+- [x] **Sunshine:** optional, 3 per local day, 2 h sooner, the tree grows into it on screen with a chime. Costs a short rewarded AdMob video (`AdMobRewardedProvider`, child-directed, G, like the interstitial); free for `remove_ads` owners. Test builds use Google's sample rewarded unit; the production unit is empty in `FruitTreeReleaseConfig.RewardedAdUnitId`, which hides the button until a real "Garden sunshine" rewarded unit exists in AdMob.
+- [x] **Pleasure, not duty:** growth bar, soft chime at each new stage and at ripening, the camera frames a sprout close (`OrbitPickingCamera.SetCloseUp`). Nothing wilts or is lost when the player stays away.
+- [x] **Verified:** EditMode 169/169 (13 garden tests); play-mode screenshots of every stage, the seed list and watering.
+- [ ] Production: create the rewarded unit in AdMob and put its ID in `RewardedAdUnitId`.
+
 ## My Garden prototype (2026-11-28)
 
 - [x] **Code:** `Assets/Scripts/Garden/`: `GardenState` (pure rules), `GardenSaveRepository` (`fruit-tree-garden.json`), `GardenScreen` (overlay built in code), `GardenController` (adds MY GARDEN to the home screen at runtime, no scene regeneration).

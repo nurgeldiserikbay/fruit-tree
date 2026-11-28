@@ -34,12 +34,12 @@ namespace FruitTree.Tests
         {
             var garden = WithSeed();
             garden.TryPlant(0, "apple", Start);
-            float previous = 0f;
+            double previous = 0;
             for (int hour = 0; hour <= 24 * 30; hour += 3)
             {
-                float scale = garden.TreeScale(0, Start.AddHours(hour));
-                Assert.GreaterOrEqual(scale, previous, "A tree never shrinks.");
-                previous = scale;
+                double growth = garden.Growth(0, Start.AddHours(hour));
+                Assert.GreaterOrEqual(growth, previous, "A tree never shrinks.");
+                previous = growth;
             }
             Assert.AreEqual(GardenStage.Fruit, garden.Stage(0, Start + GardenState.GrowTime));
             Assert.AreEqual(GardenStage.Fruit, garden.Stage(0, Start.AddDays(60)),
@@ -47,16 +47,138 @@ namespace FruitTree.Tests
         }
 
         [Test]
-        public void WateringHelpsButIsNeverNeeded()
+        public void WateringSpeedsGrowthGraduallyAndIsNeverNeeded()
         {
             var watered = WithSeed();
             var left = WithSeed();
             watered.TryPlant(0, "apple", Start);
             left.TryPlant(0, "apple", Start);
-            Assert.IsTrue(watered.TryWater(0, Start.AddHours(1)));
-            Assert.IsFalse(watered.TryWater(0, Start.AddHours(1.5)), "The soil is still moist.");
-            Assert.Greater(watered.Growth(0, Start.AddHours(2)), left.Growth(0, Start.AddHours(2)));
+            DateTime water = Start.AddHours(1);
+            Assert.IsTrue(watered.TryWater(0, water));
+            Assert.AreEqual(left.Growth(0, water), watered.Growth(0, water), 1e-9, "No jump when watering.");
+            Assert.IsFalse(watered.TryWater(0, water.AddHours(1)), "The soil is still moist.");
+            Assert.Greater(watered.Growth(0, water.AddHours(1)), left.Growth(0, water.AddHours(1)));
+            Assert.Less(watered.Growth(0, water.AddHours(1)) - left.Growth(0, water.AddHours(1)),
+                1.0 / 36 + 1e-9, "One hour moist: half an hour extra, not more.");
+            DateTime dry = water + GardenState.MoistTime;
+            double gained = (watered.Growth(0, dry.AddHours(5)) - left.Growth(0, dry.AddHours(5))) *
+                GardenState.GrowTime.TotalHours;
+            Assert.AreEqual(2.0, gained, 1e-6, "Four moist hours at 1.5x: two hours sooner.");
+            Assert.AreEqual(0f, watered.Moisture(0, dry));
+            Assert.IsTrue(watered.TryWater(0, dry), "Dry again: it may drink again.");
             Assert.AreEqual(GardenStage.Fruit, left.Stage(0, Start + GardenState.GrowTime));
+        }
+
+        [Test]
+        public void TimeToFruitCountsTheFasterMoistHours()
+        {
+            var garden = WithSeed();
+            garden.TryPlant(0, "apple", Start);
+            garden.TryWater(0, Start);
+            TimeSpan wait = garden.TimeToFruit(0, Start);
+            Assert.AreEqual(34.0, wait.TotalHours, 1e-6);
+            Assert.AreEqual(GardenStage.Fruit, garden.Stage(0, Start + wait));
+        }
+
+        [Test]
+        public void SunshineSavesTwoHoursThreeTimesADay()
+        {
+            var garden = WithSeed();
+            garden.TryPlant(0, "apple", Start);
+            const int day = 2522;
+            double before = garden.Growth(0, Start.AddHours(1));
+            for (int i = 0; i < GardenState.SunPerDay; i++)
+                Assert.IsTrue(garden.TrySun(0, Start.AddHours(1), day));
+            Assert.IsFalse(garden.TrySun(0, Start.AddHours(1), day), "Enough sunshine for today.");
+            Assert.AreEqual(0, garden.SunLeft(day));
+            Assert.AreEqual(6.0, (garden.Growth(0, Start.AddHours(1)) - before) * 36, 1e-6);
+            Assert.AreEqual(GardenState.SunPerDay, garden.SunLeft(day + 1), "A new day, new sunshine.");
+            Assert.IsTrue(garden.TrySun(0, Start.AddHours(1), day + 1));
+        }
+
+        [Test]
+        public void SproutIsASmallPlantNotAShrunkenTree()
+        {
+            var host = new GameObject("Young Tree Test");
+            try
+            {
+                var tree = host.AddComponent<TreeGenerator>();
+                tree.SetAutomaticGeneration(false);
+                tree.GenerateYoung("apple", 7001, .02f);
+                Mesh sproutLeaves = host.transform.Find("Merged Leaves").GetComponent<MeshFilter>().sharedMesh;
+                Mesh sproutWood = host.transform.Find("Merged Wood").GetComponent<MeshFilter>().sharedMesh;
+                int sproutLeafCount = sproutLeaves.vertexCount / 8;
+                float sproutHeight = sproutWood.bounds.max.y;
+                Assert.AreEqual(0, tree.Apples.Count, "A young tree carries no fruit.");
+                Assert.AreEqual(0, TreeGenerator.YoungBranchCount("apple", .02f), "A sprout has no side branches.");
+                Assert.LessOrEqual(sproutLeafCount, 14, "A sprout has only a few leaves.");
+                Assert.That(sproutHeight, Is.InRange(.25f, .4f));
+
+                tree.GenerateYoung("apple", 7001, .35f);
+                int saplingLeaves = host.transform.Find("Merged Leaves").GetComponent<MeshFilter>().sharedMesh.vertexCount / 8;
+                Assert.That(TreeGenerator.YoungBranchCount("apple", .35f), Is.InRange(2, 6), "First side shoots.");
+                Assert.Greater(saplingLeaves, sproutLeafCount);
+
+                tree.GenerateYoung("apple", 7001, .9f);
+                int youngLeaves = host.transform.Find("Merged Leaves").GetComponent<MeshFilter>().sharedMesh.vertexCount / 8;
+                Assert.Greater(youngLeaves, saplingLeaves);
+                Assert.IsNotNull(host.transform.Find("Young Blossoms"), "Blossom before fruit.");
+
+                tree.Configure("apple", GardenState.FruitPerTree, 7001);
+                int grownLeaves = host.transform.Find("Merged Leaves").GetComponent<MeshFilter>().sharedMesh.vertexCount / 8;
+                Assert.Greater(grownLeaves, youngLeaves * 2, "A grown crown is far fuller than a young one.");
+            }
+            finally { UnityEngine.Object.DestroyImmediate(host); }
+        }
+
+        [Test]
+        public void YoungTreeGrowsSmoothlyWithoutChangingShape()
+        {
+            var host = new GameObject("Young Tree Test");
+            try
+            {
+                var tree = host.AddComponent<TreeGenerator>();
+                tree.SetAutomaticGeneration(false);
+                float previousHeight = 0f;
+                int previousLeaves = 0;
+                for (float g = 0f; g < 1f; g += .05f)
+                {
+                    tree.GenerateYoung("cherry", 7132, g);
+                    Mesh wood = host.transform.Find("Merged Wood").GetComponent<MeshFilter>().sharedMesh;
+                    int leaves = host.transform.Find("Merged Leaves").GetComponent<MeshFilter>().sharedMesh.vertexCount / 8;
+                    Assert.GreaterOrEqual(wood.bounds.max.y, previousHeight, "Never shrinks at " + g);
+                    Assert.GreaterOrEqual(leaves, previousLeaves - 1, "Leaves are not lost at " + g);
+                    previousHeight = wood.bounds.max.y;
+                    previousLeaves = leaves;
+                }
+                // The same tree a moment later is nearly identical: no reshuffled branches.
+                tree.GenerateYoung("cherry", 7132, .6f);
+                Vector3 before = host.transform.Find("Merged Wood").GetComponent<MeshFilter>().sharedMesh.bounds.center;
+                tree.GenerateYoung("cherry", 7132, .605f);
+                Vector3 after = host.transform.Find("Merged Wood").GetComponent<MeshFilter>().sharedMesh.bounds.center;
+                Assert.Less(Vector3.Distance(before, after), .05f);
+            }
+            finally { UnityEngine.Object.DestroyImmediate(host); }
+        }
+
+        [Test]
+        public void ChimeAndSoilStaySoftAndSmall()
+        {
+            AudioClip clip = GardenController.CreateChime();
+            Mesh soil = GardenController.CreateSoilMesh();
+            try
+            {
+                var samples = new float[clip.samples];
+                clip.GetData(samples, 0);
+                foreach (float sample in samples) Assert.That(sample, Is.InRange(-.8f, .8f));
+                Assert.Less(soil.bounds.extents.x, .75f);
+                Assert.Less(soil.bounds.max.y, .06f);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(clip);
+                UnityEngine.Object.DestroyImmediate(soil);
+            }
         }
 
         [Test]
@@ -65,7 +187,7 @@ namespace FruitTree.Tests
             var garden = WithSeed();
             garden.TryPlant(0, "apple", Start);
             Assert.AreEqual(GardenStage.Sprout, garden.Stage(0, Start.AddDays(-3)));
-            Assert.That(garden.TreeScale(0, Start.AddDays(-3)), Is.InRange(.1f, .2f));
+            Assert.AreEqual(0, garden.Growth(0, Start.AddDays(-3)));
         }
 
         [Test]
@@ -79,7 +201,7 @@ namespace FruitTree.Tests
             Assert.IsFalse(garden.PickFruit(0, "fruit_0000", ripe), "The same fruit counts once.");
             Assert.IsTrue(garden.PickFruit(0, "fruit_" + (GardenState.FruitPerTree - 1).ToString("D4"), ripe));
             Assert.AreEqual(GardenStage.Resting, garden.Stage(0, ripe));
-            Assert.AreEqual(1f, garden.TreeScale(0, ripe), "A resting tree keeps its full size.");
+            Assert.AreEqual(1, garden.Growth(0, ripe), "A resting tree keeps its full size.");
             Assert.IsFalse(garden.RefreshResting(0, ripe.AddHours(1)));
             Assert.IsTrue(garden.RefreshResting(0, ripe + GardenState.RestTime));
             Assert.AreEqual(GardenStage.Fruit, garden.Stage(0, ripe + GardenState.RestTime));

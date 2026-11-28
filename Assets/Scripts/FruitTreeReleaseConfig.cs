@@ -20,9 +20,13 @@ namespace FruitTree
 #if FRUITTREE_TEST_ADS
         public const bool UsesTestAdUnit = true;
         public const string InterstitialAdUnitId = "ca-app-pub-3940256099942544/1033173712";
+        public const string RewardedAdUnitId = "ca-app-pub-3940256099942544/5224354917";
 #else
         public const bool UsesTestAdUnit = false;
         public const string InterstitialAdUnitId = "ca-app-pub-9702825788968948/3419965593";
+        // The garden's optional "Sunshine" video. Empty until Fruit Tree's own
+        // rewarded unit exists in AdMob: the button then stays hidden.
+        public const string RewardedAdUnitId = "";
 #endif
         public static bool UsesGoogleTestAds => AdMobAndroidAppId.StartsWith("ca-app-pub-3940256099942544");
 

@@ -19,11 +19,14 @@ namespace FruitTree.Garden
         private static readonly Color Ink = new Color(.18f, .26f, .17f, 1f);
         private static readonly Color Pale = new Color(.92f, .94f, .88f, .9f);
         private static readonly Color Veil = new Color(.05f, .12f, .09f, .94f);
+        private static readonly Color Sun = new Color(1f, .87f, .45f, 1f);
+        private static readonly Color Leaf = new Color(.62f, .86f, .42f, 1f);
 
         private Font font;
-        private Text bedLabel, nameLabel, statusLabel, seedsLabel, actionLabel;
-        private Button actionButton, previousButton, nextButton;
-        private RoundedPanel actionFace;
+        private Text bedLabel, nameLabel, statusLabel, seedsLabel, actionLabel, sunLabel;
+        private Button actionButton, previousButton, nextButton, sunButton;
+        private RoundedPanel actionFace, sunFace;
+        private RectTransform growthBar, growthFill;
         private GameObject seedPicker;
         private RectTransform seedList;
         private readonly List<GameObject> seedButtons = new List<GameObject>();
@@ -33,7 +36,7 @@ namespace FruitTree.Garden
         public bool IsPickingSeed => seedPicker != null && seedPicker.activeSelf;
 
         public static GardenScreen Create(Transform parent, Font font, Action previous, Action next,
-            Action action, Action back, Action<string> plant)
+            Action action, Action sun, Action back, Action<string> plant)
         {
             var root = new GameObject("Garden Screen", typeof(RectTransform));
             var rect = root.GetComponent<RectTransform>();
@@ -50,6 +53,18 @@ namespace FruitTree.Garden
             screen.nameLabel = screen.Label("Garden Tree Name", top, "", 40, Gold, new Vector2(.05f, .30f), new Vector2(.95f, .54f));
             screen.statusLabel = screen.Label("Garden Status", top, "", 36, Color.white, new Vector2(.05f, .04f), new Vector2(.95f, .31f));
             screen.statusLabel.horizontalOverflow = HorizontalWrapMode.Wrap;
+
+            // How far the tree has come: from sprout to fruit.
+            screen.growthBar = Panel("Garden Growth", rect, new Vector2(.09f, .757f), new Vector2(.91f, .775f), Card);
+            screen.growthBar.GetComponent<RoundedPanel>().CornerRadius = 12f;
+            screen.growthFill = Panel("Garden Growth Fill", screen.growthBar, Vector2.zero, new Vector2(.5f, 1f), Leaf);
+            screen.growthFill.GetComponent<RoundedPanel>().CornerRadius = 12f;
+            screen.growthFill.GetComponent<RoundedPanel>().raycastTarget = false;
+
+            // Optional sunshine: a short video (or free without ads) saves a little waiting.
+            screen.sunButton = screen.MakeButton("Garden Sun", rect, "", new Vector2(.24f, .232f), new Vector2(.76f, .300f), Sun, sun);
+            screen.sunFace = screen.sunButton.GetComponent<RoundedPanel>();
+            screen.sunLabel = screen.sunButton.GetComponentInChildren<Text>();
 
             // Bottom: previous bed, the one useful action, next bed; then back.
             screen.previousButton = screen.MakeButton("Garden Previous", rect, "<", new Vector2(.05f, .135f), new Vector2(.21f, .215f), Ivory, previous);
@@ -80,8 +95,14 @@ namespace FruitTree.Garden
         }
 
         public void SetInfo(string bed, string name, string status, string action, bool actionEnabled,
-            bool actionIsWater, int seeds, bool canBrowse)
+            bool actionIsWater, int seeds, bool canBrowse, float growth, string sun, bool sunEnabled)
         {
+            growthBar.gameObject.SetActive(growth >= 0f);
+            growthFill.anchorMax = new Vector2(Mathf.Clamp(growth, .03f, 1f), 1f);
+            sunButton.gameObject.SetActive(!string.IsNullOrEmpty(sun));
+            sunLabel.text = sun ?? "";
+            sunButton.interactable = sunEnabled;
+            sunFace.color = sunEnabled ? Sun : new Color(.86f, .84f, .76f, .9f);
             bedLabel.text = bed;
             nameLabel.text = name;
             statusLabel.text = status;
