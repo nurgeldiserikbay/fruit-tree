@@ -61,7 +61,9 @@ namespace FruitTree.Garden
             {
                 if (!File.Exists(file)) return null;
                 var save = JsonUtility.FromJson<GardenSaveData>(File.ReadAllText(file));
-                return save != null && save.schemaVersion == 1 ? save : null;
+                // Version 1 saves (the first garden) are read too; their fields are the same.
+                return save != null && save.plots != null && save.schemaVersion >= 1 &&
+                    save.schemaVersion <= GardenSaveData.CurrentVersion ? save : null;
             }
             catch (Exception)
             {

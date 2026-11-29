@@ -221,6 +221,57 @@ namespace FruitTree.Tests
         }
 
         [Test]
+        public void GardenSurvivesClosingTheGameOnDisk()
+        {
+            string folder = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "fruit-tree-garden-test-" + Guid.NewGuid());
+            System.IO.Directory.CreateDirectory(folder);
+            try
+            {
+                var saves = new GardenSaveRepository(folder);
+                var garden = WithSeed();
+                garden.AddSeed("cherry");
+                garden.TryPlant(0, "apple", Start);
+                garden.TryWater(0, Start.AddHours(1));
+                Assert.IsTrue(saves.Save(garden.Data), "First save.");
+                garden.TryPlant(3, "cherry", Start.AddHours(2));
+                Assert.IsTrue(saves.Save(garden.Data), "Second save replaces the first.");
+
+                // A new launch: a fresh repository reads what the last one wrote.
+                GardenSaveData loaded = new GardenSaveRepository(folder).Load();
+                Assert.IsNotNull(loaded, "The saved garden must load again.");
+                var again = new GardenState(loaded);
+                Assert.AreEqual("apple", again.Plot(0).speciesId);
+                Assert.AreEqual(Start.AddHours(1).Ticks, again.Plot(0).lastWateredTicks);
+                Assert.AreEqual("cherry", again.Plot(3).speciesId);
+                Assert.AreEqual(0, again.TotalSeeds);
+
+                // Picked garden fruit is kept too.
+                DateTime ripe = Start + GardenState.GrowTime;
+                for (int i = 0; i < 25; i++) again.PickFruit(0, "fruit_" + i.ToString("D4"), ripe);
+                Assert.IsTrue(saves.Save(again.Data));
+                Assert.AreEqual(25, new GardenSaveRepository(folder).Load().plots[0].pickedFruitIds.Count);
+            }
+            finally { System.IO.Directory.Delete(folder, true); }
+        }
+
+        [Test]
+        public void FirstGardenSavesStillLoad()
+        {
+            string folder = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "fruit-tree-garden-test-" + Guid.NewGuid());
+            System.IO.Directory.CreateDirectory(folder);
+            try
+            {
+                var old = new GardenSaveData { schemaVersion = 1 };
+                old.plots.Add(new GardenPlotData { speciesId = "plum", plantedTicks = Start.Ticks });
+                System.IO.File.WriteAllText(System.IO.Path.Combine(folder, "fruit-tree-garden.json"), JsonUtility.ToJson(old));
+                GardenSaveData loaded = new GardenSaveRepository(folder).Load();
+                Assert.IsNotNull(loaded);
+                Assert.AreEqual("plum", new GardenState(loaded).Plot(0).speciesId);
+            }
+            finally { System.IO.Directory.Delete(folder, true); }
+        }
+
+        [Test]
         public void WaitingTimeReadsNaturally()
         {
             Assert.AreEqual("about 3 h", GardenState.Describe(TimeSpan.FromHours(2.2)));

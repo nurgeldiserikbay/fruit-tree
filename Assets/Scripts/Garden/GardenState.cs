@@ -28,7 +28,8 @@ namespace FruitTree.Garden
     [Serializable]
     public sealed class GardenSaveData
     {
-        public int schemaVersion = 2;
+        public const int CurrentVersion = 2;
+        public int schemaVersion = CurrentVersion;
         /// <summary>The local day of the last sunshine boost, and how many were used that day.</summary>
         public int sunDay;
         public int sunUsed;
@@ -74,7 +75,7 @@ namespace FruitTree.Garden
                 if (plot.pickedFruitIds == null) plot.pickedFruitIds = new List<string>();
                 if (plot.bonusSeconds < 0) plot.bonusSeconds = 0;
             }
-            data.schemaVersion = 2;
+            data.schemaVersion = GardenSaveData.CurrentVersion;
         }
 
         public GardenSaveData Data => data;
