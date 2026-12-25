@@ -272,6 +272,28 @@ namespace FruitTree.Tests
         }
 
         [Test]
+        public void LostGardenGetsItsWelcomeSeedsBack()
+        {
+            // A new garden and one emptied by the old save bug look the same.
+            Assert.IsTrue(new GardenState(null).IsBare);
+            Assert.IsTrue(new GardenState(new GardenSaveData()).IsBare);
+
+            var holding = new GardenState(null);
+            holding.AddSeed("apple");
+            Assert.IsFalse(holding.IsBare, "Seeds in hand: nothing to give back.");
+
+            var planted = WithSeed();
+            planted.TryPlant(2, "apple", Start);
+            Assert.AreEqual(0, planted.TotalSeeds);
+            Assert.IsFalse(planted.IsBare, "A planted bed is a real garden, not a lost one.");
+
+            // Picked clean and resting: the tree stays in its bed.
+            DateTime ripe = Start + GardenState.GrowTime;
+            for (int i = 0; i < GardenState.FruitPerTree; i++) planted.PickFruit(2, "fruit_" + i.ToString("D4"), ripe);
+            Assert.IsFalse(planted.IsBare);
+        }
+
+        [Test]
         public void WaitingTimeReadsNaturally()
         {
             Assert.AreEqual("about 3 h", GardenState.Describe(TimeSpan.FromHours(2.2)));

@@ -1,5 +1,10 @@
 # Fruit Tree development state
 
+## Saves checked across a relaunch, lost gardens get their seeds back (2026-12-25)
+
+- [x] Garden saves written as schema 2 were rejected on load (fixed in 5a406c9). The build that had the bug then wrote an empty garden over the player's one, so the "file exists, no welcome seed" rule left those players with nothing to plant. The welcome seeds (apple plus one per cleared orchard tree) now go to any garden with no seeds and nothing planted (`GardenState.IsBare`); a seed is only spent by planting and a tree never leaves its bed, so a real garden never matches.
+- [x] **Verified:** EditMode 172/172. A play-mode check in the real scene picked 20 orchard fruit, planted and watered a garden bed, picked 5 more, paused the app, then started play mode again: the orchard came back with 25 picked and the garden with its watered apple tree.
+
 ## Garden: real saplings, gradual watering, sunshine (2026-11-28)
 
 - [x] **Young trees:** `TreeGenerator.GenerateYoung` (`TreeGenerator.Young.cs`) builds the tree for its growth instead of shrinking a grown one: a green 28 cm stalk with a few leaves, then side shoots one by one (lowest first), twigs, a sparse crown and blossom from 85 %. Every branch and leaf has fixed traits from a hash of the seed and grows in continuously, so the tree is rebuilt about ten times a second while it grows on screen and stays the same tree. A grown tree (fruit/rest) still uses `Generate`; ripening plays the orchard's blossom-and-fruit regrowth.

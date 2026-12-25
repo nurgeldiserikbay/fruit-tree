@@ -75,11 +75,12 @@ namespace FruitTree.Garden
             if (orchard == null) yield break;
             orchardAudio = FindFirstObjectByType<OrchardAudio>();
             saves = new GardenSaveRepository(Application.persistentDataPath);
-            bool first = !saves.Exists;
             state = new GardenState(saves.Load());
-            if (first)
+            if (state.IsBare)
             {
-                // A welcome seed, and one for every tree already picked clean.
+                // A welcome seed, and one for every tree already picked clean. Also
+                // restores the seeds of a garden whose save was lost (an early
+                // build could not read its own garden file and wrote an empty one).
                 state.AddSeed("apple");
                 foreach (string species in orchard.ClearedSpecies()) state.AddSeed(species);
                 Save();

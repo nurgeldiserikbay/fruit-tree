@@ -100,6 +100,22 @@ namespace FruitTree.Garden
             }
         }
 
+        /// <summary>
+        /// No seed in hand and nothing in the ground. A seed is only ever spent by
+        /// planting it and a tree never leaves its bed, so this is a new garden or
+        /// one whose save was lost; both get the welcome seeds.
+        /// </summary>
+        public bool IsBare
+        {
+            get
+            {
+                if (TotalSeeds > 0) return false;
+                foreach (GardenPlotData plot in data.plots)
+                    if (!string.IsNullOrEmpty(plot.speciesId)) return false;
+                return true;
+            }
+        }
+
         /// <summary>Species with at least one seed, in the order they were first earned.</summary>
         public List<string> SeedSpecies()
         {
