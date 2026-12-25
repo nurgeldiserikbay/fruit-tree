@@ -452,8 +452,8 @@ namespace FruitTree.Tests
                 yield return null;
                 Assert.AreEqual(EnvironmentTheme.Mountains, audio.CurrentAmbientTheme);
                 var sources = soundNode.GetComponents<AudioSource>();
-                // The third pooled source is the optional music track.
-                Assert.AreEqual(4, sources.Length);
+                // Ambience, alternate ambience, music, effects, pick notes: the third is the music track.
+                Assert.AreEqual(5, sources.Length);
                 AudioSource music = sources[2];
                 Assert.AreSame(track, music.clip);
                 Assert.IsTrue(music.isPlaying);

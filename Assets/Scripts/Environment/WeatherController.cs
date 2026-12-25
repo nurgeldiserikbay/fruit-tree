@@ -253,8 +253,12 @@ namespace FruitTree
             return pick;
         }
 
+        /// <summary>How much rain is falling now, 0 to 1 (fireflies and crickets shelter from it).</summary>
+        public float RainAmount { get; private set; }
+
         private void ApplyLook(WeatherLook look, float flash)
         {
+            RainAmount = look.Rain;
             if (environment != null)
                 environment.SetWeatherLook(look.Tint, look.SunScale, look.FogScale, flash);
             if (rainMaterial != null) rainMaterial.SetFloat("_Intensity", look.Rain);
@@ -280,8 +284,10 @@ namespace FruitTree
             }
             else if (look.Rain <= .01f && rainSource.isPlaying) rainSource.Stop();
 
-            if (!look.HasBirds || look.Rain > .05f) return;
-            nextBird -= delta;
+            // Quiet at night, a chorus at sunrise.
+            float birdRate = DayCycle.Current.BirdRate;
+            if (!look.HasBirds || look.Rain > .05f || birdRate < .05f) return;
+            nextBird -= delta * birdRate;
             if (nextBird > 0f) return;
             nextBird = Between(look.BirdGapMin, look.BirdGapMax);
             if (birdSource.isPlaying) return;

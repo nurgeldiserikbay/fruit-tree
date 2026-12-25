@@ -1,5 +1,14 @@
 # Fruit Tree development state
 
+## The orchard follows the phone's clock (2026-12-25)
+
+- [x] **Time of day** (`DayCycle`, `Assets/Scripts/Environment/`): the local hour sets a light layered over the weather (`EnvironmentController.SetTimeOfDayLook`, the same sky, surface, sun, fog and ambient path the weather uses). Key hours eased into each other: soft blue night (21:30-4:30), cool misty first light (5:30, fog brought in), warm sunrise (6:30), morning, plain day 10:00-17:30 (exactly as before), golden hour (19:00), lilac dusk (20:30). The look glides over a few seconds when the hour changes while playing and opens directly on the hour at launch. Weather and hour multiply, with a brightness floor so fruit stays findable in a storm at night.
+- [x] **Night life:** fireflies (`FruitTree/Glow` shader, one draw call, animated on the GPU: each drifts and blinks slowly) hover over the grass by the trunk and in front of the crown. The portrait camera sees only a narrow slice past the crown, so the swarm stays on the camera's side and turns after it slowly when the player orbits. A few appear at dusk, all at night, none in rain. Crickets (procedural, three at different pitches, a seamless 8 s loop, Nature volume) sing at night and quieter in rain.
+- [x] **Day life:** birdsong is silent at night and more frequent at sunrise; the flock and sparrows sleep at night, butterflies fly only in daylight.
+- [x] Store art and preview captures force noon (`DayCycle.OverrideHour = 12`).
+- [x] **Verified:** EditMode 190/190 (9 new: noon unchanged, night look, dawn and golden hour, smooth round the clock, clock minutes, night storm brightness, fireflies in the portrait view, firefly shares, crickets loop). PlayMode 15/15 (the music test now counts the pick-notes source added in the previous step). Play-mode screenshots at 0:00, 5:45, 6:30, noon, 19:00, 20:45 and a night storm.
+- [ ] On a phone at night: brightness of the night look, firefly size, cricket volume. A Settings choice (clock / always day) comes with the calm panel in the next step.
+
 ## Picking feels nicer: notes, basket, branch spring, vibration (2026-12-25)
 
 - [x] **Notes:** each pick plays a soft plucked note (`OrchardAudio.CreateNote`, a sine with a quickly fading bell partial) that walks up and down D, E, G, A over two octaves, never repeating, and starts again near the middle after a 2.4 s pause. Those four notes belong to the keys of all six music tracks (E minor, G major, D major, C major, measured with chroma profiles), so a pick never clashes with the music. Quiet, follows the Effects volume and mute.

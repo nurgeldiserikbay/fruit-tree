@@ -137,9 +137,12 @@ namespace FruitTree
             float delta = Time.deltaTime;
             WeatherKind kind = CurrentWeather();
             bool dry = kind != WeatherKind.Rain && kind != WeatherKind.Storm;
-            UpdateFlock(delta, dry);
-            UpdateButterflies(delta, kind == WeatherKind.Clear || kind == WeatherKind.Cloudy);
-            UpdateSparrows(delta, dry);
+            // Birds sleep at night; butterflies fly only in daylight.
+            bool awake = DayCycle.Current.BirdRate > .25f;
+            UpdateFlock(delta, dry && awake);
+            UpdateButterflies(delta, (kind == WeatherKind.Clear || kind == WeatherKind.Cloudy) &&
+                DayCycle.Current.Butterflies > .5f);
+            UpdateSparrows(delta, dry && awake);
         }
 
         private void HideAll()

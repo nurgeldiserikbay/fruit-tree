@@ -65,6 +65,7 @@ namespace FruitTree.Editor
         private static void Tick()
         {
             if (!Application.isPlaying) return;
+            DayCycle.OverrideHour = 12f; // store art and previews show daytime whatever the clock says
             if (++frames < 240) return;
             EditorApplication.update -= Tick;
             SessionState.SetBool(ActiveKey, false);

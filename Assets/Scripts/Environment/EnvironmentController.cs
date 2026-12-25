@@ -134,10 +134,44 @@ namespace FruitTree
             if (paletteInitialized) ApplyWeatherLighting(displayedPalette);
         }
 
+        /// <summary>The weather and hour light now on the sky and the trees (white at a clear noon).</summary>
+        public Color CurrentLight { get; private set; } = Color.white;
+
+        // Time of day from the phone clock, layered with the weather.
+        private Color dayTint = Color.white;
+        private float daySun = 1f, dayFog = 1f;
+
+        /// <summary>Applies the light of the hour (night, dawn, golden evening) without rebuilding anything.</summary>
+        public void SetTimeOfDayLook(Color tint, float sunScale, float fogScale)
+        {
+            dayTint = tint;
+            daySun = sunScale;
+            dayFog = fogScale;
+            if (paletteInitialized) ApplyWeatherLighting(displayedPalette);
+        }
+
+        /// <summary>
+        /// Weather light times the light of the hour, kept bright enough that
+        /// fruit can still be found in a storm at night.
+        /// </summary>
+        public static Color CombineLight(Color weather, Color day)
+        {
+            const float floor = .24f;
+            Color light = new Color(weather.r * day.r, weather.g * day.g, weather.b * day.b, 1f);
+            float luminance = light.r * .3f + light.g * .59f + light.b * .11f;
+            if (luminance < floor && luminance > .0001f)
+            {
+                float lift = floor / luminance;
+                light = new Color(light.r * lift, light.g * lift, light.b * lift, 1f);
+            }
+            return light;
+        }
+
         private void ApplyWeatherLighting(Palette palette)
         {
-            Color light = Color.Lerp(weatherTint, LightningColor, weatherFlash);
+            Color light = Color.Lerp(CombineLight(weatherTint, dayTint), LightningColor, weatherFlash);
             light.a = 1f;
+            CurrentLight = light;
             if (skyMaterial != null && skyMaterial.HasProperty("_WeatherTint"))
                 skyMaterial.SetColor("_WeatherTint", light);
             // Trees and ground use an unlit-style shader that ignores the sun, so
@@ -148,7 +182,7 @@ namespace FruitTree
             if (sun != null)
             {
                 sun.color = palette.sun;
-                sun.intensity = palette.sunIntensity * (weatherSun + weatherFlash * 1.2f);
+                sun.intensity = palette.sunIntensity * (weatherSun * daySun + weatherFlash * 1.2f);
             }
             // Photo themes: distance dissolves into a colour taken from the photo.
             Color fog = (photoSceneActive ? photoScene.Fog : palette.horizon) * light;
@@ -371,9 +405,9 @@ namespace FruitTree
         private void ApplyFogRange()
         {
             // Never past 33 m: the ground mesh edge must stay hidden in any weather.
-            RenderSettings.fogStartDistance = (photoSceneActive ? photoScene.FogStart : 16f) * weatherFog;
+            RenderSettings.fogStartDistance = (photoSceneActive ? photoScene.FogStart : 16f) * weatherFog * dayFog;
             RenderSettings.fogEndDistance = Mathf.Min(33f,
-                (photoSceneActive ? photoScene.FogEnd : 33f) * weatherFog);
+                (photoSceneActive ? photoScene.FogEnd : 33f) * weatherFog * dayFog);
         }
 
         private void ApplyPhotoScene(bool enabled, EnvironmentTheme theme)
