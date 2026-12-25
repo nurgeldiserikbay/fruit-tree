@@ -42,10 +42,10 @@ namespace FruitTree
             }
         }
 
-        // Settings order, top to bottom, once GRAPHICS is added.
+        // Settings order, top to bottom, once GRAPHICS and VIBRATION are added.
         private static readonly string[] SettingsOrder =
         {
-            "Settings Sound", "Settings Quiet Audio", "Settings Music", "Settings Motion",
+            "Settings Sound", "Settings Quiet Audio", "Settings Music", "Settings Motion", "Settings Vibration",
             "Settings Scenery", "Settings Graphics", "Settings Privacy", "Settings Controls", "Settings Back"
         };
 
@@ -67,13 +67,13 @@ namespace FruitTree
             Refresh();
             graphics.onClick.AddListener(GraphicsQuality.Toggle);
             GraphicsQuality.Changed += Refresh;
-            Relayout(settings);
+            RelayoutSettings(settings);
         }
 
-        /// <summary>Spreads the settings buttons evenly so the new row fits on the card.</summary>
-        private static void Relayout(Transform settings)
+        /// <summary>Spreads the settings buttons evenly so added rows fit on the card. Rows not added yet are skipped.</summary>
+        public static void RelayoutSettings(Transform settings)
         {
-            const float top = .728f, bottom = .085f, gap = .011f;
+            const float top = .742f, bottom = .085f, gap = .011f;
             float slot = (top - bottom) / SettingsOrder.Length;
             for (int i = 0; i < SettingsOrder.Length; i++)
             {

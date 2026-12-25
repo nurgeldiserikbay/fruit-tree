@@ -1,5 +1,14 @@
 # Fruit Tree development state
 
+## Picking feels nicer: notes, basket, branch spring, vibration (2026-12-25)
+
+- [x] **Notes:** each pick plays a soft plucked note (`OrchardAudio.CreateNote`, a sine with a quickly fading bell partial) that walks up and down D, E, G, A over two octaves, never repeating, and starts again near the middle after a 2.4 s pause. Those four notes belong to the keys of all six music tracks (E minor, G major, D major, C major, measured with chroma profiles), so a pick never clashes with the music. Quiet, follows the Effects volume and mute.
+- [x] **Basket:** a woven basket (`HarvestBasket`, built in code: walls, rim, handle, a procedural weave texture, a soft contact shadow) stands on the grass left of and behind the trunk. A picked fruit lifts off its twig and flies to it in an arc (0.45-0.85 s), lands with a little bounce and a soft thump, and the heap grows from the first fruit to a full dome at the last one (up to 60 fruit shown, each copying the real fruit's size and skin). Small fruit like cherries get a smaller basket so the heap still fills it. The heap sinks away when a new tree starts; the basket hides while a tree has no fruit.
+- [x] **Branch spring:** the leaves and twigs around a picked fruit bob up and settle in about a second (`_PickSprings` in `VertexLit.shader`, up to 4 at once, only for bark and leaves). Off with Reduced motion.
+- [x] **Vibration:** a light system click on Android (`Haptics`, `performHapticFeedback`, no permission needed, follows the phone's touch-feedback setting). New Settings row VIBRATION: ON/OFF, on by default.
+- [x] **Verified:** EditMode 181/181 (9 new tests: note walk and keys, note envelope, heap fill, heap fits every fruit size, cherry bowl, mesh size, flight time, vibration setting). Play-mode screenshots: the basket in the home view clear of the hint bar and the NEXT TREE button, empty, half and full apple heaps, a cherry heap.
+- [ ] On a phone: vibration strength, the branch spring in motion, the flight arc.
+
 ## Saves checked across a relaunch, lost gardens get their seeds back (2026-12-25)
 
 - [x] Garden saves written as schema 2 were rejected on load (fixed in 5a406c9). The build that had the bug then wrote an empty garden over the player's one, so the "file exists, no welcome seed" rule left those players with nothing to plant. The welcome seeds (apple plus one per cleared orchard tree) now go to any garden with no seeds and nothing planted (`GardenState.IsBare`); a seed is only spent by planting and a tree never leaves its bed, so a real garden never matches.

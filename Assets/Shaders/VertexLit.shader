@@ -11,6 +11,7 @@ Shader "FruitTree/VertexLit"
         _AlphaCutoff ("Leaf Alpha Cutoff", Range(0,1)) = 0
         _GroundFade ("Fade Ground Into Photo", Float) = 0
         _NeutralVertex ("Ignore Vertex Hue", Float) = 0
+        _PickSpringAmount ("Springs Back After A Pick", Float) = 0
         [HideInInspector] _SrcBlend ("Source Blend", Float) = 1
         [HideInInspector] _DstBlend ("Destination Blend", Float) = 0
     }
@@ -40,6 +41,11 @@ Shader "FruitTree/VertexLit"
             float _WindGust;
             // Global weather dimming; deliberately not a material property.
             float3 _WeatherDim;
+            // Up to four recent picks: xyz world point, w seconds since the pick.
+            // The branch, freed of the fruit's weight, springs up and settles.
+            float _PickSpringAmount;
+            float _PickSpringActive;
+            float4 _PickSprings[4];
             sampler2D _MainTex;
             float4 _MainTex_ST;
             struct appdata
@@ -66,6 +72,19 @@ Shader "FruitTree/VertexLit"
                              sin(_Time.y * 1.9 + local.y * 3.3) * 0.4;
                 // Hold stems still while leaf tips gently bend in the breeze.
                 local.xz += gust * _Wind * (1.0 + _WindGust) * saturate(v.uv.y);
+                if (_PickSpringActive > 0.5 && _PickSpringAmount > 0.5)
+                {
+                    float3 world = mul(unity_ObjectToWorld, float4(local, 1)).xyz;
+                    float lift = 0;
+                    for (int k = 0; k < 4; k++)
+                    {
+                        float age = _PickSprings[k].w;
+                        float near = saturate(1.0 - distance(world, _PickSprings[k].xyz) / 0.42);
+                        float settle = step(0.0, age) * step(age, 1.6) * exp(-age * 4.2);
+                        lift += sin(age * 16.0) * settle * near * near;
+                    }
+                    local += mul((float3x3)unity_WorldToObject, float3(0, lift * 0.032, 0));
+                }
                 o.pos = UnityObjectToClipPos(float4(local,1));
                 o.normal = UnityObjectToWorldNormal(v.normal);
                 // Photo ground keeps the baked light and shade but not the green hue.

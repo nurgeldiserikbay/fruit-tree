@@ -156,6 +156,10 @@ namespace FruitTree
             collect = ownsPickClip ? CreateCollect() : pickRecording;
             if (ownsPickClip)
                 for (int i = 0; i < pickVariants.Length; i++) pickVariants[i] = CreatePick(i);
+            notes = gameObject.AddComponent<AudioSource>();
+            notes.playOnAwake = false;
+            notes.spatialBlend = 0f;
+            for (int i = 0; i < noteClips.Length; i++) noteClips[i] = CreateNote(PickNoteMidi[i]);
             AudioLevels.Changed += ApplyVolume;
             muted = PlayerPrefs.GetInt("FruitTree.Muted", 0) == 1;
             IsQuietAudio = PlayerPrefs.GetInt("FruitTree.QuietAudio", 1) == 1;
@@ -188,6 +192,7 @@ namespace FruitTree
             AudioLevels.Changed -= ApplyVolume;
             if (ownsPickClip) ReleaseGeneratedClip(collect);
             foreach (AudioClip variant in pickVariants) ReleaseGeneratedClip(variant);
+            foreach (AudioClip note in noteClips) ReleaseGeneratedClip(note);
             if (ownsAmbientClip)
                 for (int i = 0; i < generatedThemeClips.Length; i++)
                     ReleaseGeneratedClip(generatedThemeClips[i]);
@@ -205,6 +210,7 @@ namespace FruitTree
             // Restore/scene switching can update the HUD count without a real tap.
             // Only a successful player pick has a quiet, tactile SFX.
             if (fruit == null || muted || collect == null) return;
+            PlayPickNote();
             if (!ownsPickClip || pickVariants[0] == null)
             {
                 effects.PlayOneShot(collect);
@@ -218,6 +224,65 @@ namespace FruitTree
 
         private readonly AudioClip[] pickVariants = new AudioClip[4];
         private readonly System.Random pickRandom = new System.Random();
+
+        // ---------- A soft note per pick ----------
+        // Every music track sits in G major / E minor or C major, and D E G A
+        // belong to all of them, so the notes never fight the music.
+        public static readonly int[] PickNoteMidi = { 62, 64, 67, 69, 74, 76, 79, 81 };
+        /// <summary>A pause this long ends the little tune; the next pick starts a new one.</summary>
+        public const float PhraseGap = 2.4f;
+        /// <summary>Faster picks share a note instead of stacking a cloud of them.</summary>
+        public const float NoteGap = .09f;
+        private readonly AudioClip[] noteClips = new AudioClip[PickNoteMidi.Length];
+        private AudioSource notes;
+        private int noteIndex = -1;
+        private float lastNote = -100f;
+
+        private void PlayPickNote()
+        {
+            if (notes == null || noteClips[0] == null) return;
+            float now = Time.unscaledTime;
+            if (now - lastNote < NoteGap) return;
+            noteIndex = NextNote(noteIndex, now - lastNote, pickRandom);
+            lastNote = now;
+            notes.PlayOneShot(noteClips[noteIndex], .8f + (float)pickRandom.NextDouble() * .2f);
+        }
+
+        /// <summary>
+        /// A gentle walk along the scale: small steps, never the same note twice,
+        /// a fresh phrase from the middle after a pause.
+        /// </summary>
+        public static int NextNote(int current, float secondsSinceLast, System.Random random)
+        {
+            int count = PickNoteMidi.Length;
+            if (current < 0 || current >= count || secondsSinceLast > PhraseGap)
+                return 3 + random.Next(2);
+            int[] steps = { -2, -1, -1, 1, 1, 2 };
+            int next = current + steps[random.Next(steps.Length)];
+            if (next < 0 || next >= count) next = current - Math.Sign(next - current);
+            return Mathf.Clamp(next, 0, count - 1);
+        }
+
+        public static float MidiToHz(int midi) => 440f * Mathf.Pow(2f, (midi - 69) / 12f);
+
+        /// <summary>A soft wooden mallet note: warm fundamental, a brief bright touch, long fade.</summary>
+        public static AudioClip CreateNote(int midi)
+        {
+            const int rate = 22050;
+            const float duration = 1.3f;
+            float hz = MidiToHz(midi);
+            var data = new float[(int)(rate * duration)];
+            for (int i = 0; i < data.Length; i++)
+            {
+                float t = i / (float)rate;
+                float body = Mathf.Sin(2f * Mathf.PI * hz * t) * Mathf.Exp(-t * 3.4f);
+                float wood = Mathf.Sin(2f * Mathf.PI * hz * 4.02f * t) * Mathf.Exp(-t * 24f) * .14f;
+                float air = Mathf.Sin(2f * Mathf.PI * hz * 2f * t) * Mathf.Exp(-t * 7f) * .16f;
+                float attack = Mathf.Clamp01(t / .006f), release = Mathf.Clamp01((duration - t) / .25f);
+                data[i] = (body + wood + air) * attack * release * .42f;
+            }
+            return MakeClip("Pick note " + midi, rate, data);
+        }
 
         /// <summary>Small fruit sound higher, big fruit lower.</summary>
         public static float PickPitch(string species)
@@ -347,6 +412,11 @@ namespace FruitTree
                 alternateAmbience.volume = usingAlternate ? target : 0f;
             }
             effects.volume = .4f * AudioLevels.Gain(AudioChannel.Effects);
+            if (notes != null)
+            {
+                notes.mute = muted;
+                notes.volume = .15f * AudioLevels.Gain(AudioChannel.Effects);
+            }
         }
 
         private static AudioClip CreateCollect()

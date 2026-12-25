@@ -162,6 +162,7 @@ namespace FruitTree
         private Material CreateBarkMaterial()
         {
             var barkMaterial = Track(VertexMaterial("Wood", Color.white));
+            if (barkMaterial.HasProperty("_PickSpringAmount")) barkMaterial.SetFloat("_PickSpringAmount", 1f);
             if (barkMaterial.HasProperty("_MainTex"))
             {
                 Texture2D barkArt = Resources.Load<Texture2D>("TreeTextures/Bark");
@@ -174,6 +175,7 @@ namespace FruitTree
         private Material CreateLeafMaterial(Texture2D leafArt)
         {
             var leafMaterial = Track(VertexMaterial("Leaves", Color.white));
+            if (leafMaterial.HasProperty("_PickSpringAmount")) leafMaterial.SetFloat("_PickSpringAmount", 1f);
             if (leafMaterial.HasProperty("_Wind"))
                 leafMaterial.SetFloat("_Wind", ReducedMotion ? .008f : .045f);
             if (leafMaterial.HasProperty("_AmbientLight")) leafMaterial.SetFloat("_AmbientLight", .72f);

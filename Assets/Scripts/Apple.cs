@@ -87,6 +87,12 @@ namespace FruitTree
 
         private IEnumerator PickAnimation()
         {
+            HarvestBasket basket = HarvestBasket.Active;
+            if (basket != null && basket.TryCatch(this, out Vector3 landing, out Quaternion rest))
+            {
+                yield return FlyToBasket(basket, landing, rest);
+                yield break;
+            }
             Vector3 startScale = transform.localScale;
             Vector3 startPosition = transform.localPosition;
             float duration = .18f;
@@ -98,6 +104,48 @@ namespace FruitTree
                 transform.localScale = startScale * (1f - .88f * alpha);
                 transform.localPosition = startPosition + Vector3.up * (.14f * alpha);
                 yield return null;
+            }
+            gameObject.SetActive(false);
+        }
+
+        /// <summary>Seconds a fruit takes to fall into the basket from this far away.</summary>
+        public static float FlightSeconds(float metres) => Mathf.Clamp(.42f + metres * .11f, .45f, .85f);
+
+        /// <summary>A small lift as the stem lets go, then a soft arc down into the basket.</summary>
+        private IEnumerator FlyToBasket(HarvestBasket basket, Vector3 landing, Quaternion rest)
+        {
+            Vector3 start = transform.position;
+            const float lift = .1f;
+            for (float t = 0f; t < lift; t += Time.deltaTime)
+            {
+                transform.position = start + Vector3.up * (.045f * Mathf.Sin(t / lift * Mathf.PI * .5f));
+                yield return null;
+            }
+            Vector3 from = transform.position;
+            Quaternion turn = transform.rotation;
+            float metres = Vector3.Distance(from, landing);
+            float duration = FlightSeconds(metres), height = .16f + metres * .1f;
+            for (float t = 0f; t < duration; t += Time.deltaTime)
+            {
+                float a = t / duration;
+                Vector3 p = Vector3.Lerp(from, landing, a);
+                p.y += height * 4f * a * (1f - a);
+                transform.position = p;
+                transform.rotation = Quaternion.Slerp(turn, rest, a * a);
+                yield return null;
+            }
+            transform.SetPositionAndRotation(landing, rest);
+            if (basket == null || !basket.Land(this))
+            {
+                // Not a new top fruit: it settles in among the others.
+                Vector3 size = transform.localScale;
+                for (float t = 0f; t < .12f; t += Time.deltaTime)
+                {
+                    float a = t / .12f;
+                    transform.localScale = size * (1f - .7f * a);
+                    transform.position = landing + Vector3.down * (.03f * a);
+                    yield return null;
+                }
             }
             gameObject.SetActive(false);
         }
