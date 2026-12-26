@@ -1,7 +1,7 @@
 Google Doc (edit): https://docs.google.com/document/d/1Nzpt4AQguh7-qSnbeaTSeHP92ibIUDCAlaDE_JB_tAo/edit — published policy (use this URL in the game and Play Console): https://docs.google.com/document/d/e/2PACX-1vSbaN-x4nfp2DgDITNpbkl17oiKkbPX0VMRy0mjApYHSoc1EjCBBO3O8mFG7Qo5gRuCyv5gwLidJ9xV/pub . Keep this file and the Google Doc identical; the published page updates automatically after edits.
 
 # Fruit Tree Privacy Policy
-Effective date and last updated: 26 November 2026
+Effective date: 26 November 2026. Last updated: 27 December 2026
 App: Fruit Tree (Android, package com.thelightcome.fruittree)  
 Developer: TheLightCome  
 Contact: nurikserikbay1995@gmail.com
@@ -24,7 +24,7 @@ The developer does not run servers for this game and does not receive a copy of 
 
 ## Advertising (Google AdMob)
 
-The free version shows a full-screen ad from time to time, at most once every three tree changes. Ads are provided by Google AdMob, a service of Google LLC.
+The free version shows a full-screen ad from time to time, at most once every three tree changes. In My Garden you can also choose to watch a short video ad to give a young tree some sunshine; this is always optional and never needed to play. Ads are provided by Google AdMob, a service of Google LLC.
 
 Every ad request from Fruit Tree is marked as directed to children and to users under the age of consent, and is limited to content rated G (suitable for all audiences). As a result:
 
