@@ -21,10 +21,14 @@ namespace FruitTree
             get
             {
                 int index = (int)activeTheme;
-                return HasPlaylist || themeMusic != null && index >= 0 &&
+                return piano != null || HasPlaylist || themeMusic != null && index >= 0 &&
                     index < themeMusic.Length && themeMusic[index] != null;
             }
         }
+
+        // The game's own piano plays whenever no recorded track is assigned.
+        private PianoMusic piano;
+        public PianoMusic Piano => piano;
 
         // Playlist from Assets/Audio: each tree has its own track, which repeats
         // with soft fades; changing tree cross-fades to that tree's track.
@@ -43,14 +47,25 @@ namespace FruitTree
             var scenery = FindFirstObjectByType<EnvironmentController>();
             if (scenery == null || scenery.skyRenderer == null) return;
             var sound = FindFirstObjectByType<OrchardAudio>();
+            if (sound == null) return;
+            sound.UsePiano();
             var tracks = Resources.Load<MusicPlaylist>("MusicPlaylist");
-            if (sound != null && tracks != null) sound.UsePlaylist(tracks.tracks);
+            if (tracks != null) sound.UsePlaylist(tracks.tracks);
+        }
+
+        /// <summary>Adds the game's own composed piano, heard when no recorded track plays.</summary>
+        public void UsePiano()
+        {
+            if (piano == null) piano = gameObject.AddComponent<PianoMusic>();
+            piano.SetMood(treeIndex);
+            SelectMusic(activeTheme);
+            ApplyVolume();
         }
 
         /// <summary>Uses the tracks in file-name order; tree N plays track N (wrapping).</summary>
         public void UsePlaylist(AudioClip[] tracks)
         {
-            playlist = tracks == null ? null : (AudioClip[])tracks.Clone();
+            playlist = tracks == null ? null : Array.FindAll(tracks, track => track != null);
             playlistIndex = TrackForTree(treeIndex, HasPlaylist ? playlist.Length : 0);
             SelectMusic(activeTheme);
         }
@@ -64,6 +79,7 @@ namespace FruitTree
         public void SelectTreeMusic(int tree)
         {
             treeIndex = Mathf.Max(0, tree);
+            if (piano != null) piano.SetMood(treeIndex);
             if (!HasPlaylist) return;
             int wanted = TrackForTree(treeIndex, playlist.Length);
             if (wanted == playlistIndex) return;
@@ -378,6 +394,7 @@ namespace FruitTree
                 music.Play();
             else if ((musicMuted || muted || next == null) && music.isPlaying)
                 music.Stop();
+            if (piano != null) piano.Playing = next == null && !musicMuted && !muted;
         }
 
         public void ToggleQuietAudio()
@@ -400,6 +417,7 @@ namespace FruitTree
             music.mute = muted || musicMuted;
             // Player sliders set the mix; "quiet audio" is replaced by them.
             if (!playingPlaylist) music.volume = .07f * AudioLevels.Gain(AudioChannel.Music);
+            if (piano != null) piano.Level = AudioLevels.Gain(AudioChannel.Music);
             float target = .18f * AudioLevels.Gain(AudioChannel.Nature);
             if (fadingFrom != null && fadingTo != null)
             {

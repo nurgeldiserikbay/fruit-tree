@@ -1,5 +1,15 @@
 # Fruit Tree development state
 
+## The game's own piano replaces the recorded tracks (2026-12-26)
+
+- [x] The six background tracks were made on Suno's free plan, which does not allow commercial use, so they are out of the game (`Assets/Audio` removed, the playlist is empty; the files stay in git history, commit 02bacb8). The rewarded "Sunshine" unit is now Fruit Tree's own (`FruitTreeReleaseConfig.RewardedAdUnitId`, production builds only).
+- [x] **Composed while playing** (`PianoComposer`, pure logic): slow chords in G major for the left hand (a bass note, then an open arpeggio or a softly rolled chord, each chord for two bars) and short phrases of 3-6 notes for the right, in steps of the G major pentatonic, ending on a long chord tone, then a rest of a few beats. 58-66 beats a minute. Each tree has its own chord progression and pace, changed at the next chord. Night (from the day cycle) puts the melody lower, slows it and thins it out; rain thins it a little.
+- [x] **The sound** (`PianoVoice`): a soft felt piano made in code, no recordings. Eight slightly stretched overtones from two gently detuned strings, a quick bloom that settles into a long ring, a muffled felt touch, a soft damper, and a small warm room. 22 keys, rendered once at start on a background thread (about half a second in the editor), 11 MB in memory.
+- [x] **Playing** (`PianoMusic`): notes are placed on the audio clock a quarter of a second ahead, so the timing never depends on the frame rate; 16 voices, never more than 9 heard at once. MUSIC: OFF and SOUND: OFF fade it out; the pause menu holds it; a recorded track assigned to a scenery still takes over. Follows the Music volume. Only in the real game scene.
+- [x] The pick notes (D, E, G, A) belong to the same scale, so a pick never clashes with the piano.
+- [x] **Verified:** EditMode 227/227 (9 new: every note has a key, the melody keeps to the scale, rests between phrases, night lower, slower and sparser, dusk and dawn ease, a new tree's mood waits for the next chord, keys clean and fading, in tune at 440 Hz, rendered quickly and small). PlayMode 16/16 (1 new: the piano starts by itself, follows MUSIC and SOUND, gives way to a recorded track). An offline mix of 2 min 15 s (day, a second tree, night with rain): 100 notes, peak 0.57, no clipping.
+- [ ] On a phone: how it sounds against the nature sounds, its loudness, whether the start is quick enough.
+
 ## Young tree grows smoothly (2026-12-26)
 
 - [x] Report from the phone: "the sprout's growth stutters and looks choppy". Cause: while growing on screen the young tree was destroyed and made again ten times a second: new objects, meshes, two materials, a texture lookup and two non-convex `MeshCollider`s cooked each time (hitches on a phone), and the steps were visible.
@@ -60,7 +70,7 @@
 
 ## Picking feels nicer: notes, basket, branch spring, vibration (2026-12-25)
 
-- [x] **Notes:** each pick plays a soft plucked note (`OrchardAudio.CreateNote`, a sine with a quickly fading bell partial) that walks up and down D, E, G, A over two octaves, never repeating, and starts again near the middle after a 2.4 s pause. Those four notes belong to the keys of all six music tracks (E minor, G major, D major, C major, measured with chroma profiles), so a pick never clashes with the music. Quiet, follows the Effects volume and mute.
+- [x] **Notes:** each pick plays a soft plucked note (`OrchardAudio.CreateNote`, a sine with a quickly fading bell partial) that walks up and down D, E, G, A over two octaves, never repeating, and starts again near the middle after a 2.4 s pause. Those four notes belong to the G major pentatonic the game's piano plays in (the six recorded tracks used before were in E minor, G major, D major and C major, which also hold them), so a pick never clashes with the music. Quiet, follows the Effects volume and mute.
 - [x] **Basket:** a woven basket (`HarvestBasket`, built in code: walls, rim, handle, a procedural weave texture, a soft contact shadow) stands on the grass left of and behind the trunk. A picked fruit lifts off its twig and flies to it in an arc (0.45-0.85 s), lands with a little bounce and a soft thump, and the heap grows from the first fruit to a full dome at the last one (up to 60 fruit shown, each copying the real fruit's size and skin). Small fruit like cherries get a smaller basket so the heap still fills it. The heap sinks away when a new tree starts; the basket hides while a tree has no fruit.
 - [x] **Branch spring:** the leaves and twigs around a picked fruit bob up and settle in about a second (`_PickSprings` in `VertexLit.shader`, up to 4 at once, only for bark and leaves). Off with Reduced motion.
 - [x] **Vibration:** a light system click on Android (`Haptics`, `performHapticFeedback`, no permission needed, follows the phone's touch-feedback setting). New Settings row VIBRATION: ON/OFF, on by default.

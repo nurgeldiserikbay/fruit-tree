@@ -480,5 +480,59 @@ namespace FruitTree.Tests
             yield return null;
         }
 
+        [UnityTest]
+        public IEnumerator GamePianoPlaysAndFollowsTheMusicSwitch()
+        {
+            int previousSound = PlayerPrefs.GetInt("FruitTree.Muted", 0);
+            int previousMusic = PlayerPrefs.GetInt("FruitTree.MusicMuted", 0);
+            PlayerPrefs.SetInt("FruitTree.Muted", 0);
+            PlayerPrefs.SetInt("FruitTree.MusicMuted", 0);
+            var root = new GameObject("Piano Test");
+            var audio = root.AddComponent<OrchardAudio>();
+            var track = AudioClip.Create("Recorded Test Music", 44100, 1, 22050, false);
+            yield return null;
+            try
+            {
+                Assert.IsFalse(audio.HasMusicForCurrentTheme, "bare rigs get no music");
+                audio.UsePiano();
+                PianoMusic piano = audio.Piano;
+                Assert.IsNotNull(piano);
+                Assert.IsTrue(audio.HasMusicForCurrentTheme);
+                Assert.IsTrue(piano.Playing);
+
+                float until = Time.realtimeSinceStartup + 30f;
+                while (!piano.Ready && Time.realtimeSinceStartup < until) yield return null;
+                Assert.IsTrue(piano.Ready, "every key is prepared");
+                double clock = AudioSettings.dspTime;
+                until = Time.realtimeSinceStartup + 6f;
+                while (piano.NotesStarted == 0 && Time.realtimeSinceStartup < until) yield return null;
+                Debug.Log($"piano test: audio clock moved {AudioSettings.dspTime - clock:F2} s, notes started {piano.NotesStarted}");
+                if (AudioSettings.dspTime > clock) // only where an audio device runs
+                    Assert.Greater(piano.NotesStarted, 0, "the piano starts playing by itself");
+
+                audio.ToggleMusic();
+                Assert.IsFalse(piano.Playing, "MUSIC: OFF silences the piano");
+                audio.ToggleMusic();
+                Assert.IsTrue(piano.Playing);
+                audio.ToggleSound();
+                Assert.IsFalse(piano.Playing, "SOUND: OFF silences it too");
+                audio.ToggleSound();
+                Assert.IsTrue(piano.Playing);
+
+                audio.SelectTreeMusic(3);
+                audio.themeMusic[(int)audio.CurrentAmbientTheme] = track;
+                audio.ToggleMusic();
+                audio.ToggleMusic();
+                Assert.IsFalse(piano.Playing, "a recorded track for the scenery takes over");
+            }
+            finally
+            {
+                PlayerPrefs.SetInt("FruitTree.Muted", previousSound);
+                PlayerPrefs.SetInt("FruitTree.MusicMuted", previousMusic);
+                Object.Destroy(root);
+                Object.Destroy(track);
+            }
+            yield return null;
+        }
     }
 }
