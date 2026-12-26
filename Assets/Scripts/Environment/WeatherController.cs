@@ -103,8 +103,9 @@ namespace FruitTree
             for (int i = 0; i < birds.Length; i++) birds[i] = CreateBirdSong(i);
             CreateRainRenderer();
 
-            // A session opens on a gentle sky; storms build up later.
-            ForceWeather(PickInitial(random.NextDouble()));
+            // A session opens on a gentle sky, or on the weather the player chose.
+            Chosen = SavedChoice;
+            ForceWeather(Chosen ?? PickInitial(random.NextDouble()));
             remaining = Between(MinimumDuration, MaximumDuration);
             nextBird = Between(1f, 3f);
             // Every tree the player moves to brings its own weather.
@@ -114,8 +115,35 @@ namespace FruitTree
 
         private void OnTreeDisplayed()
         {
-            if (random == null) return;
+            if (random == null || Chosen != null) return;
             StartBlendTo(PickForNewTree(Current, random.NextDouble()), NewTreeBlendSeconds);
+        }
+
+        /// <summary>Calm panel: "AUTO" (-1) or a WeatherKind the player keeps.</summary>
+        public const string ChoicePref = "FruitTree.CalmWeather";
+        private const float ChoiceBlendSeconds = 4f;
+
+        /// <summary>The weather the player asked to keep; null lets it change by itself.</summary>
+        public WeatherKind? Chosen { get; private set; }
+
+        public static WeatherKind? SavedChoice => ChoiceFromPref(PlayerPrefs.GetInt(ChoicePref, -1));
+
+        public static WeatherKind? ChoiceFromPref(int value) =>
+            value >= (int)WeatherKind.Clear && value <= (int)WeatherKind.Storm ? (WeatherKind)value : (WeatherKind?)null;
+
+        public static int PrefFromChoice(WeatherKind? kind) => kind.HasValue ? (int)kind.Value : -1;
+
+        /// <summary>
+        /// Keeps one weather until the player picks AUTO again. The sky glides
+        /// over in a few seconds; AUTO leaves the current sky and lets it wander.
+        /// </summary>
+        public void Choose(WeatherKind? kind)
+        {
+            Chosen = kind;
+            PlayerPrefs.SetInt(ChoicePref, PrefFromChoice(kind));
+            PlayerPrefs.Save();
+            if (kind.HasValue && kind.Value != Current) StartBlendTo(kind.Value, ChoiceBlendSeconds);
+            else remaining = Between(MinimumDuration, MaximumDuration);
         }
 
         /// <summary>Random weather for a newly opened tree; always different from now.</summary>
@@ -149,8 +177,11 @@ namespace FruitTree
         private void Update()
         {
             float delta = Time.deltaTime;
-            remaining -= delta;
-            if (remaining <= 0f) BeginNext();
+            if (Chosen == null)
+            {
+                remaining -= delta;
+                if (remaining <= 0f) BeginNext();
+            }
 
             if (blend < 1f)
             {

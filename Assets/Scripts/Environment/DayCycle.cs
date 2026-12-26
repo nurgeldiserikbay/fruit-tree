@@ -84,7 +84,46 @@ namespace FruitTree
 
         public static float HourOf(DateTime time) => time.Hour + time.Minute / 60f + time.Second / 3600f;
 
-        public static float NowHour => OverrideHour ?? HourOf(DateTime.Now);
+        public static float NowHour => OverrideHour ?? HourFor(Chosen) ?? HourOf(DateTime.Now);
+
+        /// <summary>Calm panel: follow the clock, or keep one time of day.</summary>
+        public enum TimeChoice { Clock, Morning, Day, Evening, Night }
+        public const string TimeChoicePref = "FruitTree.CalmTime";
+        private static TimeChoice? chosen;
+
+        public static TimeChoice Chosen
+        {
+            get
+            {
+                if (chosen == null)
+                {
+                    int saved = PlayerPrefs.GetInt(TimeChoicePref, 0);
+                    chosen = saved >= 0 && saved <= (int)TimeChoice.Night ? (TimeChoice)saved : TimeChoice.Clock;
+                }
+                return chosen.Value;
+            }
+        }
+
+        /// <summary>The hour a kept time of day shows; null follows the clock.</summary>
+        public static float? HourFor(TimeChoice choice)
+        {
+            switch (choice)
+            {
+                case TimeChoice.Morning: return 6.5f;  // misty sunrise, bird chorus
+                case TimeChoice.Day: return 12f;
+                case TimeChoice.Evening: return 19f;   // golden hour
+                case TimeChoice.Night: return 0f;      // fireflies and crickets
+                default: return null;
+            }
+        }
+
+        /// <summary>Remembered between sessions; the light glides there in a few seconds.</summary>
+        public static void Choose(TimeChoice choice)
+        {
+            chosen = choice;
+            PlayerPrefs.SetInt(TimeChoicePref, (int)choice);
+            PlayerPrefs.Save();
+        }
 
         private EnvironmentController environment;
         private OrchardAudio orchardAudio;

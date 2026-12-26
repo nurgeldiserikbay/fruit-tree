@@ -202,11 +202,14 @@ namespace FruitTree
 
         public void HandleBackButton()
         {
+            // Back on a dimmed, sleeping screen only wakes it.
+            if (SleepTimer.ConsumeBack()) return;
             if (Garden.GardenController.HandleBack()) return;
             if (privacyPanel != null && privacyPanel.activeSelf) { ClosePrivacy(); return; }
             if (helpPanel != null && helpPanel.activeSelf) { CloseHelp(); return; }
             if (settingsPanel != null && settingsPanel.activeSelf) { CloseSettings(); return; }
             if (SoundLevelsPanel.CloseIfOpen()) return;
+            if (CalmPanel.CloseIfOpen()) return;
             if (orchard != null && orchard.IsTreeMenuOpen) { orchard.CloseTreeMenu(); return; }
             if (pause != null && pause.parentPanel != null && pause.parentPanel.activeSelf)
             {

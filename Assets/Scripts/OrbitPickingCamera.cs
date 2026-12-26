@@ -129,9 +129,50 @@ namespace FruitTree
             wantedDistance = Mathf.Min(wantedDistance, FarthestStartDistance);
         }
 
+        /// <summary>Calm panel "SLOW VIEW": the camera drifts round the tree when left alone.</summary>
+        public const string DriftPref = "FruitTree.CalmDrift";
+        public const float DriftIdleSeconds = 20f, DriftRampSeconds = 4f, DriftDegreesPerSecond = 2.2f;
+        private static int driftSetting = -1;
+        private float lastInteraction;
+
+        public static bool SlowView
+        {
+            get
+            {
+                if (driftSetting < 0) driftSetting = PlayerPrefs.GetInt(DriftPref, 0) != 0 ? 1 : 0;
+                return driftSetting == 1;
+            }
+            set
+            {
+                driftSetting = value ? 1 : 0;
+                PlayerPrefs.SetInt(DriftPref, driftSetting);
+                PlayerPrefs.Save();
+            }
+        }
+
+        /// <summary>
+        /// Degrees to turn this frame after <paramref name="idleSeconds"/> without
+        /// a touch: nothing at first, then a slow start up to a steady drift.
+        /// </summary>
+        public static float DriftStep(float idleSeconds, float deltaSeconds)
+        {
+            float ramp = Mathf.Clamp01((idleSeconds - DriftIdleSeconds) / DriftRampSeconds);
+            return DriftDegreesPerSecond * Mathf.SmoothStep(0f, 1f, ramp) * Mathf.Max(0f, deltaSeconds);
+        }
+
+        private void OnEnable()
+        {
+            lastInteraction = Time.unscaledTime;
+        }
+
         private void Update()
         {
+            // Taps on menus count too, so closing the pause menu starts no sudden turn.
+            bool touched = Input.touchCount > 0 || Input.anyKey || Input.mouseScrollDelta.y != 0f;
+            if (touched || Time.timeScale == 0) lastInteraction = Time.unscaledTime;
             if (target == null || Time.timeScale == 0) return;
+            if (!touched && SlowView)
+                wantedYaw += DriftStep(Time.unscaledTime - lastInteraction, Time.unscaledDeltaTime);
             if (Input.touchCount > 0) TouchInput();
             else if (Application.isMobilePlatform)
             {
