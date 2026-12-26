@@ -1,5 +1,17 @@
 # Fruit Tree development state
 
+## Rare moments and an observation diary (2026-12-26)
+
+- [x] **Rare moments** (`RareMoments`, `Assets/Scripts/Environment/`), only while playing in the orchard, by chance, at least 2-4 quiet minutes apart (a look-round every 10 s once the gap has passed):
+  - **Rainbow:** when rain or a storm gives way to clear or cloudy sky in daylight (80 %), an arc of soft colour bands (red outside) rises behind the crown, seen through the leaves; it eases in over 8 s, stays 45-70 s, fades over 10 s, and leaves early if the rain returns or evening comes. It stays behind the tree from wherever the player looks, and its feet fade out before the horizon so it never cuts across the scenery photo.
+  - **Hedgehog:** from dusk to first light, not in rain: a spiny low-poly hedgehog (`Wildlife.BuildHedgehog`) shuffles across the grass just beyond the trunk, where the portrait view sees under the crown, stopping now and then to sniff. Starts only when that grass is on screen (not zoomed into the leaves); written down once it is actually in view.
+  - **Falling star:** on a clear night, a short bright streak (0.9 s) across the top of the sky.
+  - **Owl:** on a quiet night, a soft distant tawny-owl call (procedural: a hoot, a pause, a short pair and a long wavering hoot, a faint echo), panned to one side; not counted when the sound is off.
+  - One new shader, `FruitTree/Moment` (unlit, mesh colour, alpha or additive), through `Resources/MomentMaterial`.
+- [x] **Diary** (`MomentDiary`, PlayerPrefs `FruitTree.Diary.<Kind>.Count/.First`; `DiaryPanel`, opened by the new DIARY button on the calm sheet): a page per moment with its little story, the day first seen and how often ("First seen 26 Dec 2026 - twice"); a page not met yet says only when to look. No totals, rewards or deadlines. The first sighting of each shows a quiet note under the tree name for a few seconds ("New in your diary: Hedgehog"), never over a menu.
+- [x] **Verified:** EditMode 208/208 (11 new: when each moment may happen, rainbow after rain, minutes apart, rainbow colours and fading feet (caught a NaN at the outer edge), rainbow timing, falling star timing, hedgehog walk in view and clear of the trunk, hedgehog mesh, owl call shape, diary first day and count, page texts). PlayMode 15/15. Play-mode check in the real scene: each moment started, was written in the diary (count 1, today) and showed its note; screenshots of the rainbow through the crown, the hedgehog behind the basket at dusk, the falling star at night and the diary; Back closed the diary first, then the calm sheet.
+- [ ] On a phone: how often moments come in real play, the owl's loudness, whether the falling star is noticed through the leaves.
+
 ## Calm panel: keep a weather, keep a time of day, sleep timer, slow view (2026-12-26)
 
 - [x] **Moon button** in the top-left corner of play (a copy of the pause button, mirrored, with a crescent drawn in code) opens `CalmPanel`, a low sheet built in code that leaves the sky and the crown in sight, so each choice is seen as it happens. A tap on the sky above the sheet, BACK or Android Back closes it. Hidden with the rest of the play controls in Zen mode and the garden.

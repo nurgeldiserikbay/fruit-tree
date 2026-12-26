@@ -168,7 +168,15 @@ namespace FruitTree
             panel.ChipRow(root, driftGroup, .17f, new[] { "OFF", "ON" }, new[] { 0, 1 },
                 value => OrbitPickingCamera.SlowView = value == 1);
 
-            var back = Panel("Back", root, new Vector2(.3f, .07f), new Vector2(.7f, .135f), Ivory, 44f);
+            var diary = Panel("Diary", root, new Vector2(.1f, .07f), new Vector2(.49f, .135f), Chip, 44f);
+            var diaryFace = diary.GetComponent<RoundedPanel>();
+            diaryFace.raycastTarget = true;
+            var diaryButton = diary.gameObject.AddComponent<Button>();
+            diaryButton.targetGraphic = diaryFace;
+            panel.Label("Diary Label", diary, "DIARY", 44, Ivory, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one);
+            diaryButton.onClick.AddListener(() => DiaryPanel.Open(parent, panel.font));
+
+            var back = Panel("Back", root, new Vector2(.51f, .07f), new Vector2(.9f, .135f), Ivory, 44f);
             var backFace = back.GetComponent<RoundedPanel>();
             backFace.raycastTarget = true;
             var backButton = back.gameObject.AddComponent<Button>();

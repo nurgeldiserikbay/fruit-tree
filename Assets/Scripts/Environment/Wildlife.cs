@@ -445,6 +445,92 @@ namespace FruitTree
             return b.Build("Sparrow");
         }
 
+        /// <summary>
+        /// A hedgehog about 26 cm long, facing +z: a low dome of brown spines
+        /// with pale tips, a tan face with a pointed snout, a black nose and eyes.
+        /// </summary>
+        public static Mesh BuildHedgehog()
+        {
+            var b = new Builder(0f, 0f);
+            Color spineDark = new Color(.24f, .19f, .14f), spineTip = new Color(.74f, .67f, .56f);
+            Color coat = new Color(.36f, .29f, .22f), belly = new Color(.58f, .49f, .38f);
+            Color face = new Color(.62f, .52f, .40f), black = new Color(.06f, .05f, .05f);
+            float[,] body = { { .13f, 0f }, { .115f, .045f }, { .08f, .07f }, { .02f, .082f },
+                { -.04f, .08f }, { -.09f, .066f }, { -.12f, .04f }, { -.13f, 0f } };
+            var center = new Vector3(0f, .062f, 0f);
+            Lathe(b, center, body, 10, coat, belly);
+
+            // Spines over the back, leaning backward, pale at the tips.
+            for (int row = 0; row < 7; row++)
+            {
+                float z = Mathf.Lerp(-.11f, .07f, row / 6f);
+                float radius = ProfileRadius(body, z);
+                int around = 7;
+                for (int i = 0; i < around; i++)
+                {
+                    float angle = Mathf.Lerp(18f, 162f, (i + (row % 2) * .5f) / around) * Mathf.Deg2Rad;
+                    var normal = new Vector3(Mathf.Cos(angle) * .85f, Mathf.Sin(angle), 0f).normalized;
+                    Vector3 root = center + new Vector3(Mathf.Cos(angle) * radius * .85f,
+                        Mathf.Sin(angle) * radius, z);
+                    Vector3 side = Vector3.Cross(normal, Vector3.forward).normalized * .011f;
+                    int a = b.Add(root + side, spineDark, 0f);
+                    int c = b.Add(root - side, spineDark, 0f);
+                    int d = b.Add(root + Vector3.forward * .014f, spineDark, 0f);
+                    int tip = b.Add(root + normal * .036f - Vector3.forward * .03f, spineTip, 0f);
+                    b.Tri(a, tip, c); b.Tri(c, tip, d); b.Tri(d, tip, a);
+                }
+            }
+
+            // Snout: a cone from the face to the nose, pointing a little down.
+            var snoutBase = new Vector3(0f, .055f, .105f);
+            var snoutTip = new Vector3(0f, .036f, .19f);
+            int ring = b.Vertices.Count;
+            for (int s = 0; s < 8; s++)
+            {
+                float angle = s * Mathf.PI * 2f / 8f;
+                b.Add(snoutBase + new Vector3(Mathf.Cos(angle) * .036f, Mathf.Sin(angle) * .032f, 0f), face, 0f);
+            }
+            int tipIndex = b.Add(snoutTip, face, 0f);
+            for (int s = 0; s < 8; s++) b.Tri(ring + s, ring + (s + 1) % 8, tipIndex);
+            AddBead(b, snoutTip + new Vector3(0f, .002f, .004f), .009f, black);
+            AddBead(b, new Vector3(-.028f, .07f, .125f), .0065f, black);
+            AddBead(b, new Vector3(.028f, .07f, .125f), .0065f, black);
+            // Four short legs, mostly hidden under the dome.
+            for (int leg = 0; leg < 4; leg++)
+            {
+                float x = leg % 2 == 0 ? -.045f : .045f, z = leg < 2 ? .065f : -.06f;
+                int top = b.Add(new Vector3(x, .03f, z), belly, 0f);
+                int front = b.Add(new Vector3(x, 0f, z + .014f), face, 0f);
+                int back = b.Add(new Vector3(x - .01f, 0f, z - .01f), face, 0f);
+                int outer = b.Add(new Vector3(x + .01f, 0f, z - .01f), face, 0f);
+                b.Tri(top, front, back); b.Tri(top, outer, front); b.Tri(top, back, outer);
+            }
+            return b.Build("Hedgehog");
+        }
+
+        private static float ProfileRadius(float[,] profile, float z)
+        {
+            for (int i = 0; i < profile.GetLength(0) - 1; i++)
+            {
+                float z0 = profile[i, 0], z1 = profile[i + 1, 0];
+                if (z > z0 || z < z1) continue;
+                return Mathf.Lerp(profile[i, 1], profile[i + 1, 1], (z0 - z) / (z0 - z1));
+            }
+            return 0f;
+        }
+
+        /// <summary>A tiny four-sided bead: an eye or a nose.</summary>
+        private static void AddBead(Builder b, Vector3 at, float size, Color color)
+        {
+            int up = b.Add(at + Vector3.up * size, color, 0f);
+            int down = b.Add(at - Vector3.up * size, color, 0f);
+            int left = b.Add(at - Vector3.right * size, color, 0f);
+            int right = b.Add(at + Vector3.right * size, color, 0f);
+            int front = b.Add(at + Vector3.forward * size, color, 0f);
+            b.Tri(up, left, front); b.Tri(up, front, right);
+            b.Tri(down, front, left); b.Tri(down, right, front);
+        }
+
         private static void Lathe(Builder b, Vector3 center, float[,] profile, int sides,
             Color upper, Color lower)
         {
