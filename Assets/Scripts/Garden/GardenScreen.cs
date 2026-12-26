@@ -18,7 +18,8 @@ namespace FruitTree.Garden
         private static readonly Color Water = new Color(.70f, .86f, .93f, 1f);
         private static readonly Color Ink = new Color(.18f, .26f, .17f, 1f);
         private static readonly Color Pale = new Color(.92f, .94f, .88f, .9f);
-        private static readonly Color Veil = new Color(.05f, .12f, .09f, .94f);
+        // Opaque: the garden card behind must not show through the seed list.
+        private static readonly Color Veil = new Color(.05f, .12f, .09f, 1f);
         private static readonly Color Sun = new Color(1f, .87f, .45f, 1f);
         private static readonly Color Leaf = new Color(.62f, .86f, .42f, 1f);
 

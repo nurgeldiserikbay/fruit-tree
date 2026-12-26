@@ -16,6 +16,10 @@ namespace FruitTree.Garden
         /// <summary>True once the fruit of the current round has all been picked.</summary>
         public bool harvested;
         public List<string> pickedFruitIds = new List<string>();
+        /// <summary>UTC ticks when this tree was planted; kept through every harvest.</summary>
+        public long firstPlantedTicks;
+        /// <summary>How many times every fruit of this tree has been picked.</summary>
+        public int harvests;
     }
 
     [Serializable]
@@ -74,6 +78,10 @@ namespace FruitTree.Garden
                 if (plot.speciesId == null) plot.speciesId = "";
                 if (plot.pickedFruitIds == null) plot.pickedFruitIds = new List<string>();
                 if (plot.bonusSeconds < 0) plot.bonusSeconds = 0;
+                if (plot.harvests < 0) plot.harvests = 0;
+                // Trees planted before the planting day was kept: the best guess we have.
+                if (!string.IsNullOrEmpty(plot.speciesId) && plot.firstPlantedTicks <= 0)
+                    plot.firstPlantedTicks = plot.plantedTicks;
             }
             data.schemaVersion = GardenSaveData.CurrentVersion;
         }
@@ -148,6 +156,8 @@ namespace FruitTree.Garden
             GardenPlotData bed = Plot(plot);
             bed.speciesId = species;
             bed.plantedTicks = nowUtc.Ticks;
+            bed.firstPlantedTicks = nowUtc.Ticks;
+            bed.harvests = 0;
             bed.bonusSeconds = 0;
             bed.lastWateredTicks = 0;
             bed.harvested = false;
@@ -276,6 +286,7 @@ namespace FruitTree.Garden
             if (bed.pickedFruitIds.Count < FruitPerTree) return false;
             // All picked: the tree rests, then fruits again. It never wilts.
             bed.harvested = true;
+            bed.harvests++;
             bed.plantedTicks = nowUtc.Ticks;
             bed.bonusSeconds = 0;
             bed.lastWateredTicks = 0;
@@ -324,6 +335,22 @@ namespace FruitTree.Garden
         }
 
         private static bool ValidPlot(int plot) => plot >= 0 && plot < PlotCount;
+
+        /// <summary>
+        /// The tree's own story in a few words: "PLANTED TODAY", "PLANTED 5 DAYS AGO",
+        /// with "2 HARVESTS" once it has given fruit. Days follow the phone's calendar.
+        /// </summary>
+        public static string AgeLine(GardenPlotData bed, DateTime nowUtc)
+        {
+            if (bed == null || string.IsNullOrEmpty(bed.speciesId) || bed.firstPlantedTicks <= 0) return "";
+            DateTime planted = new DateTime(bed.firstPlantedTicks, DateTimeKind.Utc).ToLocalTime().Date;
+            DateTime today = DateTime.SpecifyKind(nowUtc, DateTimeKind.Utc).ToLocalTime().Date;
+            int days = Math.Max(0, (int)Math.Round((today - planted).TotalDays));
+            string line = days == 0 ? "PLANTED TODAY" : days == 1 ? "PLANTED YESTERDAY" : "PLANTED " + days + " DAYS AGO";
+            if (bed.harvests == 1) line += "  -  1 HARVEST";
+            else if (bed.harvests > 1) line += "  -  " + bed.harvests + " HARVESTS";
+            return line;
+        }
 
         /// <summary>"about 3 h", "about 25 min", "a moment".</summary>
         public static string Describe(TimeSpan span)

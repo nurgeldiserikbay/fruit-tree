@@ -27,6 +27,9 @@ namespace FruitTree
         private const float NearestStartDistance = 5.2f;
         // Far enough to read the rounded crown, still close to the branches.
         private const float FarthestStartDistance = 6.6f;
+        // The garden: a sprout is seen from a step away, looking down a little at its bed.
+        public const float GardenNearestStartDistance = 1.8f, GardenPitch = 24f;
+        public const float EmptyBedDistance = 2.5f, EmptyBedFocusHeight = .12f, EmptyBedPitch = 34f;
         private float wantedYaw, wantedPitch, wantedDistance, wantedFocusHeight;
         private Vector2 pointerDown, lastPointer;
         private int activeFinger = -1;
@@ -65,7 +68,7 @@ namespace FruitTree
             closeUp = on;
             focusMin = on ? .2f : MinimumFocusHeight;
             distanceMin = on ? 1.1f : MinimumOrbitDistance;
-            homePitch = on ? 20f : HomePitch;
+            homePitch = on ? GardenPitch : HomePitch;
             heightPerScreen = on ? 3.2f : 6.5f;
             wantedPitch = pitch = homePitch;
         }
@@ -81,11 +84,15 @@ namespace FruitTree
             Renderer[] renderers = target.GetComponentsInChildren<Renderer>();
             if (renderers.Length == 0)
             {
-                // An empty garden bed: look at the soil.
+                // An empty garden bed: look down at the soil and its edge, ready for a seed.
                 if (!closeUp) return;
-                wantedFocusHeight = .45f;
-                wantedDistance = 2.2f;
-                if (!smooth) { focusHeight = wantedFocusHeight; distance = wantedDistance; ApplyCameraTransform(); }
+                wantedFocusHeight = EmptyBedFocusHeight;
+                wantedDistance = EmptyBedDistance;
+                if (smooth) return;
+                wantedPitch = pitch = EmptyBedPitch;
+                focusHeight = wantedFocusHeight;
+                distance = wantedDistance;
+                ApplyCameraTransform();
                 return;
             }
             Bounds bounds = renderers[0].bounds;
@@ -103,11 +110,14 @@ namespace FruitTree
                 radial + bounds.extents.y / verticalTan);
             // Start close: the crown fills the portrait screen and the player
             // orbits to reach its sides instead of viewing the tree from afar.
-            framedDistance = closeUp ? Mathf.Clamp(framedDistance * 1.05f, distanceMin, FarthestStartDistance) :
+            // In the garden a small tree is seen with its bed round it, never filling the screen.
+            framedDistance = closeUp ? Mathf.Clamp(framedDistance * 1.05f, GardenNearestStartDistance, FarthestStartDistance) :
                 Mathf.Clamp(framedDistance * 1.12f, NearestStartDistance, FarthestStartDistance);
             wantedFocusHeight = Mathf.Clamp(bounds.center.y, focusMin, 4.1f);
             wantedDistance = framedDistance;
             if (smooth) return;
+            // Small garden trees are seen a little from above; a grown one from the orchard's angle.
+            if (closeUp) wantedPitch = pitch = Mathf.Lerp(homePitch, HomePitch, Mathf.InverseLerp(1.5f, 4.5f, bounds.size.y));
             focusHeight = wantedFocusHeight;
             distance = framedDistance;
             ApplyCameraTransform(); // Home backdrop must be framed before input is disabled.
@@ -476,6 +486,8 @@ namespace FruitTree
         public const float MaximumPickDistance = 4.5f;
         /// <summary>A visible fruit was tapped but is too far away to pick.</summary>
         public event Action<Vector2> FruitOutOfReach;
+        /// <summary>A tap that took no fruit, with the first solid thing under it (null for none).</summary>
+        public event Action<Vector2, Collider> TappedWithoutFruit;
 
         private void TryPick(Vector2 point)
         {
@@ -499,6 +511,7 @@ namespace FruitTree
                         if (hits[i].distance <= MaximumPickDistance) fruit.Pick();
                         else FruitOutOfReach?.Invoke(point);
                     }
+                    else TappedWithoutFruit?.Invoke(point, hits[i].collider);
                     return;
                 }
 
@@ -516,8 +529,12 @@ namespace FruitTree
                     // letting touch assistance harvest anything.
                     if (fruit != null && HasVisibleFruitLine(ray.origin,
                         hit.collider, MaximumPickDistance))
+                    {
                         fruit.Pick();
+                        return;
+                    }
                 }
+                TappedWithoutFruit?.Invoke(point, null);
             }
             finally
             {

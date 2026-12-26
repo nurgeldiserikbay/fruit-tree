@@ -313,5 +313,106 @@ namespace FruitTree.Tests
             }
             finally { UnityEngine.Object.DestroyImmediate(clip); }
         }
+
+        [Test]
+        public void TreeKeepsItsPlantingDayAndCountsItsHarvests()
+        {
+            var garden = WithSeed();
+            garden.TryPlant(0, "apple", Start);
+            Assert.AreEqual(Start.Ticks, garden.Plot(0).firstPlantedTicks);
+            Assert.AreEqual(0, garden.Plot(0).harvests);
+            DateTime ripe = Start + GardenState.GrowTime;
+            for (int round = 1; round <= 2; round++)
+            {
+                for (int i = 0; i < GardenState.FruitPerTree; i++)
+                    garden.PickFruit(0, "fruit_" + i.ToString("D4"), ripe);
+                Assert.AreEqual(round, garden.Plot(0).harvests);
+                ripe += GardenState.RestTime;
+                Assert.IsTrue(garden.RefreshResting(0, ripe));
+            }
+            Assert.AreEqual(Start.Ticks, garden.Plot(0).firstPlantedTicks, "Harvests never change the planting day.");
+            StringAssert.EndsWith("2 HARVESTS", GardenState.AgeLine(garden.Plot(0), ripe));
+        }
+
+        [Test]
+        public void AgeLineReadsNaturally()
+        {
+            var garden = WithSeed();
+            garden.TryPlant(0, "apple", Start);
+            GardenPlotData bed = garden.Plot(0);
+            Assert.AreEqual("PLANTED TODAY", GardenState.AgeLine(bed, Start.AddMinutes(5)));
+            Assert.AreEqual("PLANTED YESTERDAY", GardenState.AgeLine(bed, Start.AddDays(1)));
+            Assert.AreEqual("PLANTED 5 DAYS AGO", GardenState.AgeLine(bed, Start.AddDays(5)));
+            Assert.AreEqual("PLANTED TODAY", GardenState.AgeLine(bed, Start.AddDays(-2)), "A clock set back reads as today.");
+            bed.harvests = 1;
+            Assert.AreEqual("PLANTED 5 DAYS AGO  -  1 HARVEST", GardenState.AgeLine(bed, Start.AddDays(5)));
+            Assert.AreEqual("", GardenState.AgeLine(garden.Plot(1), Start), "An empty bed has no story yet.");
+        }
+
+        [Test]
+        public void TreesFromOlderSavesGetAPlantingDay()
+        {
+            var save = new GardenSaveData();
+            save.plots.Add(new GardenPlotData { speciesId = "plum", plantedTicks = Start.Ticks });
+            var garden = new GardenState(save);
+            Assert.AreEqual(Start.Ticks, garden.Plot(0).firstPlantedTicks);
+            Assert.AreEqual(0, garden.Plot(1).firstPlantedTicks);
+            var restored = new GardenState(JsonUtility.FromJson<GardenSaveData>(JsonUtility.ToJson(garden.Data)));
+            Assert.AreEqual(Start.Ticks, restored.Plot(0).firstPlantedTicks);
+        }
+
+        [Test]
+        public void BedHasAnEdgeOfLogsAndASmallWateringCan()
+        {
+            Mesh soil = GardenController.CreateSoilMesh();
+            Mesh border = GardenProps.BuildBorder();
+            Mesh can = GardenProps.BuildWateringCan();
+            try
+            {
+                float soilReach = 0f;
+                foreach (Vector3 v in soil.vertices) soilReach = Mathf.Max(soilReach, new Vector2(v.x, v.z).magnitude);
+                float innerEdge = float.MaxValue, outerEdge = 0f;
+                foreach (Vector3 v in border.vertices)
+                {
+                    float r = new Vector2(v.x, v.z).magnitude;
+                    innerEdge = Mathf.Min(innerEdge, r);
+                    outerEdge = Mathf.Max(outerEdge, r);
+                }
+                Assert.Greater(innerEdge, soilReach, "The logs stand round the soil, not on it.");
+                Assert.Less(outerEdge, .9f);
+                Assert.Less(border.bounds.max.y, .15f, "A low edging, below a sprout's leaves.");
+
+                // A small can, about the height of a sprout, its rose the front tip of the spout.
+                Assert.That(can.bounds.size.y, Is.InRange(.2f, .32f));
+                Assert.Less(Mathf.Max(can.bounds.size.x, can.bounds.size.z), .45f);
+                Vector3 rose = GardenProps.RoseLocal;
+                Assert.Greater(rose.y, GardenProps.CanHeight, "Water leaves above the body, so the can must tip to pour.");
+                Assert.AreEqual(can.bounds.max.z, rose.z, .03f);
+                foreach (Color c in can.colors) Assert.AreEqual(0f, c.a, "Alpha 0: the Wildlife shader must not flap the can.");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(soil);
+                UnityEngine.Object.DestroyImmediate(border);
+                UnityEngine.Object.DestroyImmediate(can);
+            }
+        }
+
+        [Test]
+        public void TouchRustleIsShortAndSoft()
+        {
+            AudioClip clip = GardenController.CreateRustle();
+            try
+            {
+                Assert.Less(clip.length, 1.2f);
+                var samples = new float[clip.samples];
+                clip.GetData(samples, 0);
+                float peak = 0f;
+                foreach (float sample in samples) peak = Mathf.Max(peak, Mathf.Abs(sample));
+                Assert.That(peak, Is.InRange(.05f, .6f), "Audible but never sharp.");
+                Assert.Less(Mathf.Abs(samples[samples.Length - 1]), .01f, "Fades out, no click at the end.");
+            }
+            finally { UnityEngine.Object.DestroyImmediate(clip); }
+        }
     }
 }

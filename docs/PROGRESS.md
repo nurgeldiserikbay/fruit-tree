@@ -1,5 +1,16 @@
 # Fruit Tree development state
 
+## My Garden polish: a real bed, a watering can, touch (2026-12-26)
+
+- [x] **The bed** (`GardenProps`, built in code for the Wildlife shader, so it dims with night and weather): a ring of short light-wood logs edges the soil, and a small sage-green watering can with a brass rose waits just outside it, behind the tree and to its right. Both also give the eye a sense of size: a 28 cm sprout now reads as a sprout.
+- [x] **Watering with the can:** WATER lifts the can, tips it over the soil by the trunk and pours from the rose (small drops, sized for how close the camera is); the soil darkens only once the water lands, the tree sways, the can goes back. A sprout is watered from just behind it (the close portrait view is narrow), a bigger tree from its right. Planting a seed now waters it in too, so the first moist hours come with it.
+- [x] **Camera:** a small garden tree is seen from a step away (at least 1.8 m, slightly from above) with its bed round it, instead of filling the screen; an empty bed is seen from above, ready for a seed; a grown garden tree uses the orchard's angle.
+- [x] **Touch:** a tap on a young tree or its bed gives a soft leaf rustle, a little sway (small trees bend further) and a light tick; a tap on an empty bed opens the seed list. Ripe trees are left still for picking. New `OrbitPickingCamera.TappedWithoutFruit` event.
+- [x] **The tree's own story:** each bed keeps its planting day and counts its harvests (`firstPlantedTicks`, `harvests`, schema still 2; older trees take their last planting time). The card reads "BED 2 OF 6 - PLANTED 3 DAYS AGO - 2 HARVESTS".
+- [x] The seed list is opaque, so the garden card no longer shows through it.
+- [x] **Verified:** EditMode 213/213 (5 new: planting day and harvests, age line, older saves, bed edging and can, rustle). PlayMode 15/15. Play-mode screenshots by night and day: every bed, the can lifting, pouring and back, the young tree being watered, the seed list, planting with its first watering; a touch on the sprout started its sway.
+- [ ] On a phone: how watering with the can feels, the rustle loudness, tapping a young tree.
+
 ## Rare moments and an observation diary (2026-12-26)
 
 - [x] **Rare moments** (`RareMoments`, `Assets/Scripts/Environment/`), only while playing in the orchard, by chance, at least 2-4 quiet minutes apart (a look-round every 10 s once the gap has passed):

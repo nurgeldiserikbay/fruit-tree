@@ -22,7 +22,7 @@ namespace FruitTree.Garden
         private const int Drops = 64;
         private static readonly Color DrySoil = new Color(.58f, .42f, .29f);
         private static readonly Color WetSoil = new Color(.27f, .18f, .12f);
-        private static readonly Color DropColor = new Color(.42f, .63f, .86f);
+        private static readonly Color DropColor = new Color(.56f, .75f, .92f);
         private static readonly Color MoteColor = new Color(1f, .9f, .55f);
         private static GardenController instance;
 
@@ -36,14 +36,19 @@ namespace FruitTree.Garden
         private GardenState state;
         private GardenScreen screen;
         private AudioSource sound;
-        private AudioClip pourClip, chimeClip;
+        private AudioClip pourClip, chimeClip, rustleClip;
         private int plot;
         private bool inGarden;
         private GardenStage shownStage;
-        private float nextRefresh, shownMoisture;
-        private Coroutine growing, sway;
+        private float nextRefresh, shownMoisture, soilDrinksAt;
+        private Coroutine growing, sway, pouring, showering;
         private GameObject soil;
+        private Transform can;
+        private Vector3 canRestPosition;
+        private Quaternion canRestRotation = Quaternion.identity;
         private Material soilMaterial, dropMaterial, moteMaterial;
+        /// <summary>How far the can tips forward to pour.</summary>
+        private const float PourTilt = 40f;
         private readonly List<Transform> drops = new List<Transform>();
         private readonly List<UnityEngine.Object> owned = new List<UnityEngine.Object>();
 
@@ -97,9 +102,11 @@ namespace FruitTree.Garden
         {
             if (orchard != null) orchard.TreeCleared -= OnOrchardTreeCleared;
             if (tree != null) tree.FruitPicked -= OnGardenFruitPicked;
+            if (orbitCamera != null) orbitCamera.TappedWithoutFruit -= OnTapped;
             AdMobRewardedProvider.ReadyChanged -= OnSunReadyChanged;
             if (pourClip != null) Destroy(pourClip);
             if (chimeClip != null) Destroy(chimeClip);
+            if (rustleClip != null) Destroy(rustleClip);
             foreach (UnityEngine.Object item in owned) if (item != null) Destroy(item);
             if (instance == this) instance = null;
         }
@@ -144,6 +151,7 @@ namespace FruitTree.Garden
             }
             if (environment != null) environment.ApplyThemeDirect(GardenTheme);
             tree.FruitPicked += OnGardenFruitPicked;
+            if (orbitCamera != null) orbitCamera.TappedWithoutFruit += OnTapped;
             EnsureScreen();
             EnsureSoil();
             soil.SetActive(true);
@@ -157,9 +165,10 @@ namespace FruitTree.Garden
             if (!inGarden) return;
             inGarden = false;
             StopAllCoroutines();
-            growing = sway = null;
-            foreach (Transform drop in drops) drop.gameObject.SetActive(false);
+            growing = sway = pouring = showering = null;
+            StopPouring();
             tree.FruitPicked -= OnGardenFruitPicked;
+            if (orbitCamera != null) orbitCamera.TappedWithoutFruit -= OnTapped;
             screen.Hide();
             soil.SetActive(false);
             Save();
@@ -184,8 +193,9 @@ namespace FruitTree.Garden
         {
             if (!inGarden) return;
             DateTime now = DateTime.UtcNow;
-            // The soil darkens as it drinks and slowly pales as it dries.
+            // The soil darkens as it drinks (once the water reaches it) and slowly pales as it dries.
             float moisture = state.Moisture(plot, now);
+            if (Time.unscaledTime < soilDrinksAt) moisture = Mathf.Min(moisture, shownMoisture);
             shownMoisture = Mathf.MoveTowards(shownMoisture, moisture, Time.unscaledDeltaTime * .7f);
             PaintSoil(shownMoisture);
 
@@ -224,6 +234,7 @@ namespace FruitTree.Garden
         private void ShowPlot()
         {
             if (growing != null) { StopCoroutine(growing); growing = null; }
+            StopPouring();
             DateTime now = DateTime.UtcNow;
             GardenPlotData bed = state.Plot(plot);
             shownStage = state.Stage(plot, now);
@@ -250,6 +261,7 @@ namespace FruitTree.Garden
             }
             else ShowGrownTree(false);
             PlayerPrefs.SetFloat(SeenGrowthKey + plot, growth);
+            PlaceCan();
             StartCoroutine(FitNextFrame());
             RefreshInfo();
         }
@@ -383,7 +395,10 @@ namespace FruitTree.Garden
                     sun = AdMobRewardedProvider.IsFree ? "SUNSHINE: 2 H SOONER" : "WATCH A VIDEO: 2 H SOONER";
                 }
             }
-            screen.SetInfo("BED " + (plot + 1) + " OF " + GardenState.PlotCount, name, status, action,
+            string bedLine = "BED " + (plot + 1) + " OF " + GardenState.PlotCount;
+            string age = GardenState.AgeLine(bed, now);
+            if (age.Length > 0) bedLine += "  -  " + age;
+            screen.SetInfo(bedLine, name, status, action,
                 enabled, water, state.TotalSeeds, true, growth, sun, sunEnabled);
         }
 
@@ -408,12 +423,26 @@ namespace FruitTree.Garden
             }
             if (!state.TryWater(plot, now)) return;
             Save();
-            PlayPour();
-            StartCoroutine(Shower(false));
-            // The tree drinks: a little happy sway once the water reaches it.
-            if (sway != null) StopCoroutine(sway);
-            sway = StartCoroutine(Sway(.9f));
+            StartWatering();
             RefreshInfo();
+        }
+
+        /// <summary>The can lifts, pours over the soil and goes back; without it, water simply falls.</summary>
+        private void StartWatering()
+        {
+            StopPouring();
+            if (can == null || Camera.main == null)
+            {
+                PlayPour();
+                showering = StartCoroutine(Shower(false));
+                soilDrinksAt = Time.unscaledTime + .45f;
+                if (sway != null) StopCoroutine(sway);
+                sway = StartCoroutine(Sway(.9f, SwayDegrees(5f, 2.4f)));
+                return;
+            }
+            // Lift and tip take about a second; the soil stays as it is until the water lands.
+            soilDrinksAt = Time.unscaledTime + 1.5f;
+            pouring = StartCoroutine(Pour());
         }
 
         private void OnSun()
@@ -427,7 +456,8 @@ namespace FruitTree.Garden
                 if (!state.TrySun(bed, DateTime.UtcNow, LocalDay)) return;
                 Save();
                 PlayChime();
-                StartCoroutine(Shower(true));
+                StopPouring();
+                showering = StartCoroutine(Shower(true));
                 DateTime later = DateTime.UtcNow;
                 state.RefreshAll(later);
                 GardenStage stage = state.Stage(bed, later);
@@ -447,12 +477,64 @@ namespace FruitTree.Garden
         private void Plant(string species)
         {
             screen.HideSeedPicker();
-            if (!state.TryPlant(plot, species, DateTime.UtcNow)) return;
+            DateTime now = DateTime.UtcNow;
+            if (!state.TryPlant(plot, species, now)) return;
+            // A new seed is always watered in, so the first moist hours come with it.
+            state.TryWater(plot, now);
             PlayerPrefs.SetFloat(SeenGrowthKey + plot, 0f);
             Save();
-            PlayPour();
             ShowPlot();
-            StartCoroutine(Shower(false));
+            shownMoisture = 0f; // Still dry until the can has poured.
+            StartWatering();
+        }
+
+        // ---------- Touch ----------
+
+        /// <summary>A tap that took no fruit: on the tree or its bed it touches the tree; on an empty bed it offers seeds.</summary>
+        private void OnTapped(Vector2 point, Collider hit)
+        {
+            if (!inGarden || screen == null || screen.IsPickingSeed || pouring != null) return;
+            GardenStage stage = state.Stage(plot, DateTime.UtcNow);
+            if (stage == GardenStage.Empty)
+            {
+                if (TapIsOnBed(point)) OnAction();
+                return;
+            }
+            // Ripe trees are for picking: a missed fruit should not set the branches moving.
+            if (stage == GardenStage.Fruit) return;
+            bool onTree = hit != null && hit.transform.IsChildOf(tree.transform);
+            if (onTree || TapIsOnBed(point)) TouchTree();
+        }
+
+        private bool TapIsOnBed(Vector2 point)
+        {
+            Camera view = Camera.main;
+            if (view == null) return false;
+            Ray ray = view.ScreenPointToRay(point);
+            Vector3 root = tree.transform.position;
+            if (!new Plane(Vector3.up, root).Raycast(ray, out float enter)) return false;
+            Vector3 at = ray.GetPoint(enter) - root;
+            at.y = 0f;
+            return at.magnitude <= GardenProps.BorderRadius + .08f;
+        }
+
+        /// <summary>The tree under the hand: a soft rustle and a little sway, like a real young tree.</summary>
+        private void TouchTree()
+        {
+            if (sway != null) StopCoroutine(sway);
+            sway = StartCoroutine(Sway(0f, SwayDegrees(7f, 1.6f)));
+            PlayRustle();
+            Haptics.Tick();
+        }
+
+        /// <summary>Small trees bend further than big ones.</summary>
+        private float SwayDegrees(float sprout, float grown) =>
+            Mathf.Lerp(sprout, grown, Mathf.InverseLerp(.3f, 2.5f, CurrentTreeHeight()));
+
+        private float CurrentTreeHeight()
+        {
+            if (string.IsNullOrEmpty(tree.SpeciesId) || state.Stage(plot, DateTime.UtcNow) == GardenStage.Empty) return 0f;
+            return tree.YoungGrowth < 1f ? TreeGenerator.YoungTreeHeight(tree.SpeciesId, tree.YoungGrowth) : 4f;
         }
 
         private void OnGardenFruitPicked(Apple fruit)
@@ -507,7 +589,116 @@ namespace FruitTree.Garden
                 drop.SetActive(false);
                 drops.Add(drop.transform);
             }
+            // The log edging and the watering can: they make it a bed someone looks after.
+            var props = Resources.Load<Material>("WildlifeMaterial");
+            if (props != null)
+            {
+                Material propMaterial = Own(new Material(props) { name = "Garden Props" });
+                Prop("Garden Border", Own(GardenProps.BuildBorder()), propMaterial);
+                can = Prop("Watering Can", Own(GardenProps.BuildWateringCan()), propMaterial).transform;
+            }
             soil.SetActive(false);
+        }
+
+        private GameObject Prop(string name, Mesh mesh, Material material)
+        {
+            var prop = new GameObject(name);
+            prop.transform.SetParent(soil.transform, false);
+            prop.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var renderer = prop.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = material;
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            return prop;
+        }
+
+        /// <summary>The bed seen from the camera: the tree's foot, the way into the picture, and to its right.</summary>
+        private void FlatFrame(out Vector3 root, out Vector3 away, out Vector3 right)
+        {
+            root = tree.transform.position;
+            away = Camera.main != null ? root - Camera.main.transform.position : Vector3.forward;
+            away.y = 0f;
+            away = away.sqrMagnitude > .0001f ? away.normalized : Vector3.forward;
+            right = Vector3.Cross(Vector3.up, away);
+        }
+
+        /// <summary>The can waits just outside the edging, behind the tree and to its right, seen side on.</summary>
+        private void PlaceCan()
+        {
+            if (can == null) return;
+            FlatFrame(out Vector3 root, out Vector3 away, out Vector3 right);
+            canRestPosition = root + away * .97f + right * .36f;
+            canRestRotation = Quaternion.LookRotation(-right * .92f - away * .3f, Vector3.up);
+            if (pouring == null)
+            {
+                can.position = canRestPosition;
+                can.rotation = canRestRotation;
+            }
+        }
+
+        private void StopPouring()
+        {
+            if (pouring != null) { StopCoroutine(pouring); pouring = null; }
+            if (showering != null) { StopCoroutine(showering); showering = null; }
+            foreach (Transform drop in drops) drop.gameObject.SetActive(false);
+            soilDrinksAt = 0f;
+            if (can != null)
+            {
+                can.position = canRestPosition;
+                can.rotation = canRestRotation;
+            }
+        }
+
+        /// <summary>
+        /// The can lifts from beside the bed, tips over the soil by the trunk and
+        /// pours; the soil darkens as the water lands and the tree gives a happy
+        /// little sway. Then the can goes back to its place.
+        /// </summary>
+        private IEnumerator Pour()
+        {
+            FlatFrame(out Vector3 root, out Vector3 away, out Vector3 right);
+            float size = Mathf.InverseLerp(.3f, 2.5f, CurrentTreeHeight());
+            // The close portrait view of a sprout is narrow: the can pours from just behind
+            // it, spout towards the viewer. A bigger tree is seen from further away, so the
+            // can comes in from its right side. It never hides the tree either way.
+            Vector3 rose = root + right * Mathf.Lerp(.1f, .5f, size) + away * Mathf.Lerp(.14f, -.06f, size) +
+                Vector3.up * Mathf.Lerp(.34f, .95f, size);
+            Vector3 spout = (-right * Mathf.Lerp(.5f, 1f, size) - away * Mathf.Lerp(.85f, .1f, size)).normalized;
+            Quaternion level = Quaternion.LookRotation(spout, Vector3.up);
+            Quaternion tipped = level * Quaternion.Euler(PourTilt, 0f, 0f);
+            Vector3 pourAt = rose - tipped * GardenProps.RoseLocal;
+            Vector3 hoverAt = pourAt + Vector3.up * .05f;
+
+            yield return MoveCan(can.position, can.rotation, hoverAt, level, .6f, .2f);
+            yield return MoveCan(hoverAt, level, pourAt, tipped, .35f, 0f);
+            PlayPour();
+            showering = StartCoroutine(Shower(false, can.TransformPoint(GardenProps.RoseLocal)));
+            soilDrinksAt = Time.unscaledTime + .45f;
+            if (sway != null) StopCoroutine(sway);
+            sway = StartCoroutine(Sway(.5f, SwayDegrees(5f, 2.4f)));
+            for (float t = 0f; t < 1.5f; t += Time.unscaledDeltaTime)
+            {
+                // A small living wobble while the water runs.
+                can.rotation = tipped * Quaternion.Euler(Mathf.Sin(t * 7f) * 1.5f, 0f, 0f);
+                yield return null;
+            }
+            yield return MoveCan(pourAt, can.rotation, hoverAt, level, .35f, 0f);
+            yield return MoveCan(hoverAt, level, canRestPosition, canRestRotation, .65f, .2f);
+            pouring = null;
+        }
+
+        private IEnumerator MoveCan(Vector3 fromPosition, Quaternion fromRotation, Vector3 toPosition,
+            Quaternion toRotation, float seconds, float arc)
+        {
+            for (float t = 0f; t < seconds; t += Time.unscaledDeltaTime)
+            {
+                float s = Mathf.SmoothStep(0f, 1f, t / seconds);
+                can.position = Vector3.Lerp(fromPosition, toPosition, s) + Vector3.up * (arc * Mathf.Sin(s * Mathf.PI));
+                can.rotation = Quaternion.Slerp(fromRotation, toRotation, s);
+                yield return null;
+            }
+            can.position = toPosition;
+            can.rotation = toRotation;
         }
 
         private T Own<T>(T item) where T : UnityEngine.Object
@@ -591,8 +782,8 @@ namespace FruitTree.Garden
             return texture;
         }
 
-        /// <summary>Water poured from the camera's side onto the soil, or warm sunshine drifting down.</summary>
-        private IEnumerator Shower(bool sunshine)
+        /// <summary>Water poured onto the soil (from the can's rose when given), or warm sunshine drifting down.</summary>
+        private IEnumerator Shower(bool sunshine, Vector3? from = null)
         {
             if (drops.Count == 0 || Camera.main == null) yield break;
             Vector3 root = tree.transform.position;
@@ -601,7 +792,7 @@ namespace FruitTree.Garden
             toCamera = toCamera.sqrMagnitude > .01f ? toCamera.normalized : Vector3.back;
             Vector3 side = Vector3.Cross(Vector3.up, toCamera);
             float height = tree.YoungGrowth < 1f ? TreeGenerator.YoungTreeHeight(tree.SpeciesId, tree.YoungGrowth) : 4f;
-            Vector3 spout = root + toCamera * .55f + side * .35f + Vector3.up * Mathf.Clamp(height * .55f + .35f, .6f, 1.6f);
+            Vector3 spout = from ?? root + toCamera * .55f + side * .35f + Vector3.up * Mathf.Clamp(height * .55f + .35f, .6f, 1.6f);
             var rng = new System.Random(System.Environment.TickCount);
             float Rand(float a, float b) => a + (float)rng.NextDouble() * (b - a);
             var start = new Vector3[drops.Count];
@@ -623,13 +814,18 @@ namespace FruitTree.Garden
                 else
                 {
                     start[i] = spout + new Vector3(Rand(-.02f, .02f), Rand(-.02f, .02f), Rand(-.02f, .02f));
-                    Vector3 end = root + new Vector3(Rand(-.32f, .32f), .02f, Rand(-.32f, .32f));
+                    // From the can the water falls in a soft cone just ahead of the rose, by the trunk.
+                    Vector3 aim = from.HasValue ? Vector3.Lerp(new Vector3(spout.x, root.y, spout.z), root, .45f) : root;
+                    float spread = from.HasValue ? .15f : .32f;
+                    Vector3 end = aim + new Vector3(Rand(-spread, spread), .02f, Rand(-spread, spread));
                     velocity[i] = (end - start[i] - .5f * gravity * flight * flight) / flight;
                 }
                 var renderer = drops[i].GetComponent<MeshRenderer>();
                 renderer.sharedMaterial = sunshine ? moteMaterial : dropMaterial;
             }
             float total = born[drops.Count - 1] + flight;
+            // Drops are sized for a tree seen from a few metres; seen up close they shrink to stay drops.
+            float dropScale = Mathf.Clamp(Vector3.Distance(Camera.main.transform.position, root) / 4.5f, .5f, 1.1f);
             for (float t = 0f; t < total; t += Time.unscaledDeltaTime)
             {
                 for (int i = 0; i < drops.Count; i++)
@@ -648,7 +844,7 @@ namespace FruitTree.Garden
                     {
                         Vector3 v = velocity[i] + gravity * age;
                         drops[i].rotation = Quaternion.FromToRotation(Vector3.up, v);
-                        drops[i].localScale = new Vector3(.013f, .036f, .013f);
+                        drops[i].localScale = new Vector3(.011f, .034f, .011f) * dropScale;
                     }
                 }
                 yield return null;
@@ -656,14 +852,14 @@ namespace FruitTree.Garden
             foreach (Transform drop in drops) drop.gameObject.SetActive(false);
         }
 
-        private IEnumerator Sway(float delay)
+        private IEnumerator Sway(float delay, float degrees)
         {
-            yield return new WaitForSecondsRealtime(delay);
+            if (delay > 0f) yield return new WaitForSecondsRealtime(delay);
             const float seconds = 2.4f;
             for (float t = 0f; t < seconds; t += Time.unscaledDeltaTime)
             {
                 float fade = 1f - t / seconds;
-                float tilt = 2.4f * fade * fade;
+                float tilt = degrees * fade * fade;
                 tree.transform.localRotation = Quaternion.Euler(Mathf.Sin(t * 5.5f) * tilt, 0f,
                     Mathf.Sin(t * 4.3f + 1f) * tilt);
                 yield return null;
@@ -729,6 +925,39 @@ namespace FruitTree.Garden
             if (sound == null || (orchardAudio != null && orchardAudio.IsMuted)) return;
             if (chimeClip == null) chimeClip = CreateChime();
             sound.PlayOneShot(chimeClip, .35f * AudioLevels.Gain(AudioChannel.Effects));
+        }
+
+        private void PlayRustle()
+        {
+            if (sound == null || (orchardAudio != null && orchardAudio.IsMuted)) return;
+            if (rustleClip == null) rustleClip = CreateRustle();
+            sound.PlayOneShot(rustleClip, .3f * AudioLevels.Gain(AudioChannel.Effects));
+        }
+
+        /// <summary>Young leaves brushed by a hand: a short, soft, papery rustle.</summary>
+        public static AudioClip CreateRustle()
+        {
+            const int rate = 22050;
+            const float length = .8f;
+            int count = (int)(rate * length);
+            var rng = new System.Random(8080);
+            var data = new float[count];
+            float low = 0f, band = 0f, flutter = 0f;
+            for (int i = 0; i < count; i++)
+            {
+                float t = i / (float)rate;
+                float white = (float)rng.NextDouble() * 2f - 1f;
+                low += .55f * (white - low);
+                band += .12f * (low - band);
+                // Leaves touch one another in little bursts, not as a steady hiss.
+                if (rng.NextDouble() < .004) flutter = .5f + .5f * (float)rng.NextDouble();
+                flutter *= .9975f;
+                float envelope = Mathf.Clamp01(t / .04f) * Mathf.Clamp01((length - t) / .5f);
+                data[i] = Mathf.Clamp((low - band) * (.3f + flutter) * envelope * .9f, -.6f, .6f);
+            }
+            var clip = AudioClip.Create("Leaf rustle", count, 1, rate, false);
+            clip.SetData(data, 0);
+            return clip;
         }
 
         /// <summary>A soft trickle of water with a few small drops.</summary>
