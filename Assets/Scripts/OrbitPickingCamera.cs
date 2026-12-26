@@ -30,6 +30,8 @@ namespace FruitTree
         // The garden: a sprout is seen from a step away, looking down a little at its bed.
         public const float GardenNearestStartDistance = 1.8f, GardenPitch = 24f;
         public const float EmptyBedDistance = 2.5f, EmptyBedFocusHeight = .12f, EmptyBedPitch = 34f;
+        /// <summary>Share of the screen height left free between the garden card and its buttons.</summary>
+        public const float GardenVisibleHeight = .58f;
         private float wantedYaw, wantedPitch, wantedDistance, wantedFocusHeight;
         private Vector2 pointerDown, lastPointer;
         private int activeFinger = -1;
@@ -102,6 +104,14 @@ namespace FruitTree
             float verticalTan = Mathf.Tan(viewCamera.fieldOfView * Mathf.Deg2Rad * .5f);
             float horizontalTan = verticalTan * aspect;
             float radial = Mathf.Max(bounds.extents.x, bounds.extents.z);
+            // In the garden the card above and the buttons below cover part of the
+            // screen: a young tree is framed in the band between them, with a little
+            // room at the sides for branch tips, so it never grows in under the card.
+            if (closeUp)
+            {
+                verticalTan *= GardenVisibleHeight;
+                radial *= 1.1f;
+            }
             // Perspective framing must also account for the closest side
             // of a deep canopy. A simple radius / tan(FOV) fit clips the
             // front branches even though the crown center fits.

@@ -141,6 +141,7 @@ namespace FruitTree
             apples.Clear();
             ReleaseResources();
             blossomObject = null;
+            ForgetYoungParts();
             HarvestedCount = 0;
         }
 

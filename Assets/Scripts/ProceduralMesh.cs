@@ -115,8 +115,14 @@ namespace FruitTree
                 Mathf.Clamp(v, .02f, .98f));
         }
 
+        // Scratch space for one leaf (built on the main thread only), so a crown
+        // rebuilt every frame while a garden tree grows makes no garbage.
+        private static readonly Vector3[] LeafPoints = new Vector3[8];
+        private static readonly Vector2[] LeafTexcoords = new Vector2[8];
+
+        /// <param name="crownWeight">How far the normals bend towards <paramref name="crownNormal"/>.</param>
         public void Leaf(Vector3 center, Vector3 outward, float length, float width,
-            Color color, float ovalness = .5f, Vector3? crownNormal = null)
+            Color color, float ovalness = .5f, Vector3? crownNormal = null, float crownWeight = .72f)
         {
             // Pear: fuller oval leaves, Cherry: slimmer pointed leaves.
             // Eight vertices and six triangles remain fixed for mobile budgets.
@@ -130,32 +136,31 @@ namespace FruitTree
             Vector3 camber = surface * (width * .22f);
             // A gentle midrib fold gives both sides a readable silhouette
             // without adding vertices, triangles, materials or draw calls.
-            var positions = new[]
-            {
-                center,
-                center + axis * (length * .19f) - side * (width * .46f) + camber * .18f,
-                center + axis * (length * .19f) + side * (width * .51f) + camber * .18f,
-                center + axis * (length * widestAt) - side * (width * maxWidth * .91f) + camber,
-                center + axis * (length * widestAt) + side * (width * maxWidth * 1.08f) + camber * .85f,
-                center + axis * (length * .81f) - side * (width * .39f) + camber * .64f,
-                center + axis * (length * .81f) + side * (width * .46f) + camber * .58f,
-                center + axis * length + surface * (width * .12f)
-            };
+            Vector3[] points = LeafPoints;
+            points[0] = center;
+            points[1] = center + axis * (length * .19f) - side * (width * .46f) + camber * .18f;
+            points[2] = center + axis * (length * .19f) + side * (width * .51f) + camber * .18f;
+            points[3] = center + axis * (length * widestAt) - side * (width * maxWidth * .91f) + camber;
+            points[4] = center + axis * (length * widestAt) + side * (width * maxWidth * 1.08f) + camber * .85f;
+            points[5] = center + axis * (length * .81f) - side * (width * .39f) + camber * .64f;
+            points[6] = center + axis * (length * .81f) + side * (width * .46f) + camber * .58f;
+            points[7] = center + axis * length + surface * (width * .12f);
             // The optional photographed leaf runs diagonally from lower
             // left (stem) to upper right (tip). Rotate the foliage UV frame
             // to match the art instead of stretching its veins sideways.
             // Both texture sampling and leaf-hit alpha tests use these UVs.
-            var texcoords = new[]
-            {
-                LeafArtUV(.5f, 0f),
-                LeafArtUV(0f, .19f), LeafArtUV(1f, .19f),
-                LeafArtUV(0f, widestAt), LeafArtUV(1f, widestAt),
-                LeafArtUV(.2f, .81f), LeafArtUV(.8f, .81f),
-                LeafArtUV(.5f, 1f)
-            };
+            Vector2[] texcoords = LeafTexcoords;
+            texcoords[0] = LeafArtUV(.5f, 0f);
+            texcoords[1] = LeafArtUV(0f, .19f);
+            texcoords[2] = LeafArtUV(1f, .19f);
+            texcoords[3] = LeafArtUV(0f, widestAt);
+            texcoords[4] = LeafArtUV(1f, widestAt);
+            texcoords[5] = LeafArtUV(.2f, .81f);
+            texcoords[6] = LeafArtUV(.8f, .81f);
+            texcoords[7] = LeafArtUV(.5f, 1f);
             Vector3 normal = Vector3.Cross(side, axis).normalized;
-            int first = this.positions.Count;
-            for (int i = 0; i < positions.Length; i++)
+            int first = positions.Count;
+            for (int i = 0; i < points.Length; i++)
             {
                 Color tint = (i == 0 ? color * .84f : i == 7 ? color * 1.08f : color);
                 // Gradual normals provide a subtle curved highlight instead of
@@ -165,8 +170,8 @@ namespace FruitTree
                 // Normals bent away from the crown centre light the canopy as
                 // one soft volume instead of many separately lit flat cards.
                 if (crownNormal.HasValue)
-                    shapedNormal = Vector3.Lerp(shapedNormal, crownNormal.Value, .72f).normalized;
-                Vertex(positions[i], shapedNormal, tint, texcoords[i]);
+                    shapedNormal = Vector3.Lerp(shapedNormal, crownNormal.Value, crownWeight).normalized;
+                Vertex(points[i], shapedNormal, tint, texcoords[i]);
             }
             Tri(first, first+1, first+2);
             Tri(first+1, first+3, first+2);
@@ -185,15 +190,32 @@ namespace FruitTree
         public Mesh Build(string name)
         {
             var mesh = new Mesh { name = name };
-            if (positions.Count > 65535)
-                mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+            BuildInto(mesh);
+            return mesh;
+        }
+
+        /// <summary>Replaces the contents of an existing mesh, keeping the mesh itself.</summary>
+        public void BuildInto(Mesh mesh)
+        {
+            mesh.Clear();
+            mesh.indexFormat = positions.Count > 65535 ?
+                UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16;
             mesh.SetVertices(positions);
             mesh.SetNormals(normals);
             mesh.SetColors(colors);
             mesh.SetUVs(0, uv);
             mesh.SetTriangles(triangles, 0);
             mesh.RecalculateBounds();
-            return mesh;
+        }
+
+        /// <summary>Empties the builder so it can make the next mesh without new memory.</summary>
+        public void Clear()
+        {
+            positions.Clear();
+            normals.Clear();
+            colors.Clear();
+            uv.Clear();
+            triangles.Clear();
         }
 
         public static Mesh Apple()

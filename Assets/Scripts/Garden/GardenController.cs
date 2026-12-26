@@ -305,18 +305,21 @@ namespace FruitTree.Garden
             string species = state.Plot(plot).speciesId;
             int treeSeed = TreeSeed(plot);
             float seconds = Mathf.Clamp(1.6f + (to - from) * 10f, 1.6f, 4.5f);
-            float nextBuild = 0f;
             GardenStage stage = GardenState.StageAt(from);
+            // Thirty times a second, in place: the tree's meshes are refilled (a few
+            // millimetres of growth each time, too little to see as a step) and its
+            // tap colliders wait for the end.
+            float nextBuild = 0f;
             for (float t = 0f; t < seconds; t += Time.unscaledDeltaTime)
             {
                 if (t >= nextBuild)
                 {
                     float g = Mathf.Lerp(from, to, Mathf.SmoothStep(0f, 1f, t / seconds));
-                    tree.GenerateYoung(species, treeSeed, g);
+                    tree.GenerateYoung(species, treeSeed, g, false);
                     if (orbitCamera != null) orbitCamera.FitTreeInPortrait(true);
                     GardenStage now = GardenState.StageAt(g);
                     if (now != stage) { stage = now; PlayChime(); }
-                    nextBuild = t + .1f;
+                    nextBuild = t + 1f / 30f;
                 }
                 yield return null;
             }

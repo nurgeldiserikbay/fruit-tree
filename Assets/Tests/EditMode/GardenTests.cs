@@ -96,6 +96,114 @@ namespace FruitTree.Tests
             Assert.IsTrue(garden.TrySun(0, Start.AddHours(1), day + 1));
         }
 
+        private static Mesh YoungLeaves(GameObject host) =>
+            host.transform.Find("Merged Leaves").GetComponent<MeshFilter>().sharedMesh;
+
+        private static float LeafArea(Mesh mesh)
+        {
+            Vector3[] v = mesh.vertices;
+            int[] t = mesh.triangles;
+            float area = 0f;
+            for (int i = 0; i < t.Length; i += 3)
+                area += Vector3.Cross(v[t[i + 1]] - v[t[i]], v[t[i + 2]] - v[t[i]]).magnitude * .5f;
+            return area;
+        }
+
+        [Test]
+        public void GrowingTreeIsRefilledInPlaceNotRemade()
+        {
+            var host = new GameObject("Young Tree In Place");
+            var other = new GameObject("Young Tree Fresh");
+            try
+            {
+                var tree = host.AddComponent<TreeGenerator>();
+                tree.SetAutomaticGeneration(false);
+                tree.GenerateYoung("apple", 7001, .3f);
+                Transform leaves = host.transform.Find("Merged Leaves");
+                Mesh mesh = YoungLeaves(host);
+                var collider = leaves.GetComponent<MeshCollider>();
+                Assert.IsTrue(collider.enabled && collider.sharedMesh == mesh, "A shown tree can be tapped.");
+                int before = mesh.vertexCount;
+
+                // A frame of growing: the same objects and mesh, only bigger; no collider cooking.
+                tree.GenerateYoung("apple", 7001, .5f, false);
+                Assert.AreSame(leaves, host.transform.Find("Merged Leaves"));
+                Assert.AreSame(mesh, YoungLeaves(host));
+                Assert.Greater(mesh.vertexCount, before);
+                Assert.AreEqual(2, host.transform.childCount, "Wood and leaves, nothing left over.");
+                Assert.IsFalse(collider.enabled, "No collider while it grows.");
+
+                // The last frame brings the collider back, matching the new shape.
+                tree.GenerateYoung("apple", 7001, .5f);
+                Assert.IsTrue(collider != null, "The same collider is kept.");
+                Assert.AreSame(leaves, host.transform.Find("Merged Leaves"), "Still in place.");
+                Assert.IsTrue(collider.enabled, "Collider back on.");
+                Assert.AreSame(mesh, collider.sharedMesh, "Collider uses the grown mesh.");
+
+                // Refilled in place is exactly what a fresh build makes.
+                var fresh = other.AddComponent<TreeGenerator>();
+                fresh.SetAutomaticGeneration(false);
+                fresh.GenerateYoung("apple", 7001, .5f);
+                Assert.AreEqual(YoungLeaves(other).vertexCount, mesh.vertexCount);
+                Assert.Less(Vector3.Distance(YoungLeaves(other).bounds.size, mesh.bounds.size), 1e-4f);
+
+                // Blossom comes and goes with the same tree.
+                tree.GenerateYoung("apple", 7001, .92f, false);
+                Assert.IsTrue(host.transform.Find("Young Blossoms").gameObject.activeSelf);
+
+                // Another bed is another tree: made anew.
+                tree.GenerateYoung("apple", 7132, .5f);
+                Assert.AreNotSame(mesh, YoungLeaves(host));
+
+                // For the record: a growing frame against a full remake (with colliders).
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                for (int i = 0; i < 20; i++) tree.GenerateYoung("apple", 7132, .85f + i * .001f, false);
+                double growingMs = watch.Elapsed.TotalMilliseconds / 20;
+                watch.Restart();
+                for (int i = 0; i < 5; i++) tree.GenerateYoung("apple", 7200 + i, .85f);
+                double remadeMs = watch.Elapsed.TotalMilliseconds / 5;
+                Debug.Log("Young tree at .85: growing frame " + growingMs.ToString("F2") + " ms, full remake " +
+                    remadeMs.ToString("F2") + " ms");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(host);
+                UnityEngine.Object.DestroyImmediate(other);
+            }
+        }
+
+        [Test]
+        public void YoungTreeGrowsWithoutSuddenLeaps()
+        {
+            var host = new GameObject("Young Tree Smooth");
+            try
+            {
+                var tree = host.AddComponent<TreeGenerator>();
+                tree.SetAutomaticGeneration(false);
+                foreach (string species in new[] { "apple", "cherry", "lemon" })
+                {
+                    // Small steps (the growing animation takes about a fifth of this per frame).
+                    // A shoot appearing with grown leaves would add a quarter of a sprout's leaves at once.
+                    const float step = .002f;
+                    tree.GenerateYoung(species, 7001, .02f);
+                    float area = LeafArea(YoungLeaves(host));
+                    float worst = 0f, worstAt = 0f;
+                    for (float g = .02f + step; g < .99f; g += step)
+                    {
+                        tree.GenerateYoung(species, 7001, g, false);
+                        float now = LeafArea(YoungLeaves(host));
+                        // A leap: a share of the crown appearing at once (a new shoot with grown leaves).
+                        float leap = (now - area) / Mathf.Max(area, 1e-4f);
+                        if (leap > worst) { worst = leap; worstAt = g; }
+                        area = now;
+                    }
+                    Debug.Log(species + " young growth: largest one-step leaf gain " + (worst * 100f).ToString("F2") + " % at " + worstAt.ToString("F3"));
+                    Assert.Less(worst, .1f, species + " jumps at growth " + worstAt);
+                }
+            }
+            finally { UnityEngine.Object.DestroyImmediate(host); }
+        }
+
         [Test]
         public void SproutIsASmallPlantNotAShrunkenTree()
         {

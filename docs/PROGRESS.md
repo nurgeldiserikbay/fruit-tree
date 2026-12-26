@@ -1,5 +1,14 @@
 # Fruit Tree development state
 
+## Young tree grows smoothly (2026-12-26)
+
+- [x] Report from the phone: "the sprout's growth stutters and looks choppy". Cause: while growing on screen the young tree was destroyed and made again ten times a second: new objects, meshes, two materials, a texture lookup and two non-convex `MeshCollider`s cooked each time (hitches on a phone), and the steps were visible.
+- [x] `TreeGenerator.GenerateYoung(species, seed, growth, withColliders)` now refills the same objects and meshes in place (`ProceduralMesh.BuildInto`/`Clear`, reused builders and arrays, a leaf no longer allocates); the tap colliders are left out while it grows and come back with the last build (a disabled `MeshCollider` ignores a mesh given to it, so it is switched on first). The growing animation rebuilds 30 times a second (a few millimetres each time).
+- [x] Nothing pops any more: a new side shoot grows out of the trunk with its leaves unfolding (instead of appearing several centimetres long with grown leaves), root flares spread out, twig leaves unfold as the twig lengthens, and the crown's soft lighting comes on gradually (it switched at half growth).
+- [x] Garden camera: a young tree is framed in the band between the card and the buttons (`GardenVisibleHeight` .58, a little side room), so while it grows it no longer climbs under the card or past the screen edges. A sprout is still seen from 1.8 m.
+- [x] **Verified:** EditMode 218/218 (2 new: refilled in place, same result as a fresh build, collider back at the end, blossom on and off; no step of 0.002 growth adds more than 10 % leaf area, worst 5.8 %). PlayMode 15/15. Play-mode film of an apple growing from 0.08 to 0.62: same objects all through, collider back at the end, the camera follows within a few centimetres and the tree stays in view. A growing frame costs about 2.7 ms in the editor.
+- [ ] On a phone: how the growth looks when coming back to the garden and after sunshine.
+
 ## Garden save: a second copy, newest wins (2026-12-26)
 
 - [x] Report from the phone: "what I planted seems to disappear the next time". In the editor the full path keeps the tree: plant, leave the garden, play, come back, pause, quit, relaunch, open the garden (a play-mode check, bed 1 still a sprout with its tree drawn). On Android `File.Replace` is two plain renames (checked in libil2cpp), there are no scene reloads and the ad callbacks run on the main thread, so no cause was found in the code; the likeliest one is a reinstall (a Play testing build and the debug-signed APK cannot update each other, and uninstalling wipes the app's data).
