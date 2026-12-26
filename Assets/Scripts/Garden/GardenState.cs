@@ -34,6 +34,8 @@ namespace FruitTree.Garden
     {
         public const int CurrentVersion = 2;
         public int schemaVersion = CurrentVersion;
+        /// <summary>Counts up with every save, so the newest copy can be told from older ones.</summary>
+        public int saveCount;
         /// <summary>The local day of the last sunshine boost, and how many were used that day.</summary>
         public int sunDay;
         public int sunUsed;

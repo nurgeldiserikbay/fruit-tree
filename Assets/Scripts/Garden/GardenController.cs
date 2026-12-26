@@ -18,6 +18,8 @@ namespace FruitTree.Garden
     public sealed class GardenController : MonoBehaviour
     {
         private const string SeenGrowthKey = "FruitTree.Garden.SeenGrowth";
+        /// <summary>PlayerPrefs key of the garden's second copy.</summary>
+        public const string MirrorKey = "FruitTree.Garden.Copy";
         private const EnvironmentTheme GardenTheme = EnvironmentTheme.Park;
         private const int Drops = 64;
         private static readonly Color DrySoil = new Color(.58f, .42f, .29f);
@@ -79,8 +81,11 @@ namespace FruitTree.Garden
             while (orchard != null && !orchard.IsReady) yield return null;
             if (orchard == null) yield break;
             orchardAudio = FindFirstObjectByType<OrchardAudio>();
-            saves = new GardenSaveRepository(Application.persistentDataPath);
-            state = new GardenState(saves.Load());
+            saves = new GardenSaveRepository(Application.persistentDataPath, MirrorKey);
+            GardenSaveData loaded = saves.Load();
+            // Garden files that are there but cannot be read are kept aside, never written over.
+            if (loaded == null && saves.Exists) saves.KeepUnreadable();
+            state = new GardenState(loaded);
             if (state.IsBare)
             {
                 // A welcome seed, and one for every tree already picked clean. Also

@@ -1,5 +1,12 @@
 # Fruit Tree development state
 
+## Garden save: a second copy, newest wins (2026-12-26)
+
+- [x] Report from the phone: "what I planted seems to disappear the next time". In the editor the full path keeps the tree: plant, leave the garden, play, come back, pause, quit, relaunch, open the garden (a play-mode check, bed 1 still a sprout with its tree drawn). On Android `File.Replace` is two plain renames (checked in libil2cpp), there are no scene reloads and the ad callbacks run on the main thread, so no cause was found in the code; the likeliest one is a reinstall (a Play testing build and the debug-signed APK cannot update each other, and uninstalling wipes the app's data).
+- [x] Hardened anyway (`GardenSaveRepository`): every save also writes a copy to PlayerPrefs (`FruitTree.Garden.Copy`), and is numbered (`saveCount`); loading takes the newest readable of the file, its `.tmp`, its `.bak` and the copy. A garden file that cannot be read is kept as `.unreadable`, never written over and never made the backup. If `File.Replace` fails for any reason the save is done by hand.
+- [x] **Verified:** EditMode 216/216 (3 new: the tree comes back from the copy when the files are gone, the newest copy wins over an older backup or copy, an unreadable file is kept aside). The play-mode check passed again and the copy held the tree.
+- [ ] On a phone: plant, close the game from recent apps, open it again.
+
 ## My Garden polish: a real bed, a watering can, touch (2026-12-26)
 
 - [x] **The bed** (`GardenProps`, built in code for the Wildlife shader, so it dims with night and weather): a ring of short light-wood logs edges the soil, and a small sage-green watering can with a brass rose waits just outside it, behind the tree and to its right. Both also give the eye a sense of size: a 28 cm sprout now reads as a sprout.

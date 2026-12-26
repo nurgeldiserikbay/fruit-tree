@@ -272,6 +272,88 @@ namespace FruitTree.Tests
         }
 
         [Test]
+        public void PlantedTreeSurvivesLosingTheGardenFile()
+        {
+            string folder = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "fruit-tree-garden-test-" + Guid.NewGuid());
+            string key = "FruitTree.Test.GardenCopy." + Guid.NewGuid().ToString("N");
+            System.IO.Directory.CreateDirectory(folder);
+            try
+            {
+                var garden = WithSeed();
+                garden.TryPlant(4, "apple", Start);
+                Assert.IsTrue(new GardenSaveRepository(folder, key).Save(garden.Data));
+                foreach (string file in System.IO.Directory.GetFiles(folder)) System.IO.File.Delete(file);
+
+                var saves = new GardenSaveRepository(folder, key);
+                Assert.IsTrue(saves.Exists, "The second copy is still there.");
+                GardenSaveData loaded = saves.Load();
+                Assert.IsNotNull(loaded, "The tree comes back from the second copy.");
+                Assert.AreEqual("apple", new GardenState(loaded).Plot(4).speciesId);
+            }
+            finally
+            {
+                System.IO.Directory.Delete(folder, true);
+                PlayerPrefs.DeleteKey(key);
+            }
+        }
+
+        [Test]
+        public void NewestGardenCopyWins()
+        {
+            string folder = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "fruit-tree-garden-test-" + Guid.NewGuid());
+            string key = "FruitTree.Test.GardenCopy." + Guid.NewGuid().ToString("N");
+            string main = System.IO.Path.Combine(folder, "fruit-tree-garden.json");
+            System.IO.Directory.CreateDirectory(folder);
+            try
+            {
+                var saves = new GardenSaveRepository(folder, key);
+                var garden = WithSeed();
+                garden.AddSeed("cherry");
+                garden.TryPlant(0, "apple", Start);
+                Assert.IsTrue(saves.Save(garden.Data));
+                garden.TryPlant(1, "cherry", Start.AddHours(1));
+                Assert.IsTrue(saves.Save(garden.Data));
+
+                // The main file is broken: the backup is one save behind, the copy is current.
+                System.IO.File.WriteAllText(main, "{ broken");
+                var loaded = new GardenState(new GardenSaveRepository(folder, key).Load());
+                Assert.AreEqual("cherry", loaded.Plot(1).speciesId, "The newest copy, not the older backup.");
+
+                // Saving again sets the broken file aside; it never becomes the backup.
+                Assert.IsTrue(saves.Save(garden.Data));
+                Assert.AreEqual("{ broken", System.IO.File.ReadAllText(main + ".unreadable"));
+                Assert.IsNotNull(JsonUtility.FromJson<GardenSaveData>(System.IO.File.ReadAllText(main + ".bak")).plots);
+
+                // An older copy never wins over a newer file.
+                PlayerPrefs.SetString(key, JsonUtility.ToJson(new GardenSaveData { saveCount = 1 }));
+                Assert.AreEqual("cherry", new GardenState(new GardenSaveRepository(folder, key).Load()).Plot(1).speciesId);
+            }
+            finally
+            {
+                System.IO.Directory.Delete(folder, true);
+                PlayerPrefs.DeleteKey(key);
+            }
+        }
+
+        [Test]
+        public void UnreadableGardenIsKeptAsideNotWrittenOver()
+        {
+            string folder = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "fruit-tree-garden-test-" + Guid.NewGuid());
+            string main = System.IO.Path.Combine(folder, "fruit-tree-garden.json");
+            System.IO.Directory.CreateDirectory(folder);
+            try
+            {
+                System.IO.File.WriteAllText(main, "not a garden");
+                var saves = new GardenSaveRepository(folder);
+                Assert.IsNull(saves.Load());
+                Assert.IsTrue(saves.Exists);
+                saves.KeepUnreadable();
+                Assert.AreEqual("not a garden", System.IO.File.ReadAllText(main + ".unreadable"));
+            }
+            finally { System.IO.Directory.Delete(folder, true); }
+        }
+
+        [Test]
         public void LostGardenGetsItsWelcomeSeedsBack()
         {
             // A new garden and one emptied by the old save bug look the same.
