@@ -16,6 +16,27 @@ namespace FruitTree.Tests
         }
 
         [Test]
+        public void ClearWeatherClearsTheAir()
+        {
+            float clear = WeatherLook.For(WeatherKind.Clear).FogScale;
+            float mist = WeatherLook.For(WeatherKind.Mist).FogScale;
+            float morning = DayCycle.LookAt(DayCycle.HourFor(DayCycle.TimeChoice.Morning).Value).FogScale;
+            float night = DayCycle.LookAt(DayCycle.HourFor(DayCycle.TimeChoice.Night).Value).FogScale;
+            Assert.AreEqual(1f, EnvironmentController.ClearAir(clear), 1e-4f);
+            Assert.Greater(EnvironmentController.FogFactor(clear, 1f), EnvironmentController.FogFactor(mist, 1f) * 1.8f,
+                "CLEAR pushes the fog far back compared with MIST");
+            Assert.Greater(EnvironmentController.FogFactor(clear, morning), 1.4f, "a clear morning lifts most of the dawn mist");
+            Assert.Greater(EnvironmentController.FogFactor(clear, night), 1.5f, "and the night haze");
+            foreach (WeatherKind kind in new[] { WeatherKind.Mist, WeatherKind.Cloudy, WeatherKind.Rain, WeatherKind.Storm })
+            {
+                float fog = WeatherLook.For(kind).FogScale;
+                Assert.AreEqual(0f, EnvironmentController.ClearAir(fog), 1e-4f, kind.ToString());
+                Assert.AreEqual(fog * morning, EnvironmentController.FogFactor(fog, morning), 1e-4f,
+                    kind + " keeps its own fog and the morning mist");
+            }
+        }
+
+        [Test]
         public void KeptTimesOfDayShowTheirOwnLook()
         {
             Assert.IsNull(DayCycle.HourFor(DayCycle.TimeChoice.Clock), "CLOCK follows the phone");

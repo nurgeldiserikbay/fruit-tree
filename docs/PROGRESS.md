@@ -1,5 +1,12 @@
 # Fruit Tree development state
 
+## CLEAR clears the air (2026-12-27)
+
+- [x] Report from the phone: "chose CLEAR but the fog did not lift". Two causes: the first scenery is a photo of a pine forest taken in fog (that mist is part of the picture), and CLEAR only moved the 3D fog a little (x1.25), leaving the dawn and night haze and the haze laid over the photo as they were.
+- [x] Clear weather now lifts three quarters of the dawn and night haze and moves the fog a further third out (`EnvironmentController.FogFactor`, `ClearAir`), and thins the photo's ground mist and pale distance (`_PanoramaMist` x0.35, `_PanoramaSoftness` x0.55). Mist, cloud, rain and storm are unchanged, and so is a misty dawn in those weathers.
+- [x] **Verified:** EditMode 228/228 (1 new: CLEAR pushes the fog almost twice as far as MIST, lifts most of the dawn and night mist, the other weathers keep theirs). Play-mode screenshots of the misty forest and the park at noon, 23:45 and 7:00 in MIST and CLEAR: a clear 7:00 no longer looks foggy, no ground edge shows.
+- [ ] The misty forest photo itself stays misty; a sunny photo for clear weather would need a second picture.
+
 ## The game's own piano replaces the recorded tracks (2026-12-26)
 
 - [x] The six background tracks were made on Suno's free plan, which does not allow commercial use, so they are out of the game (`Assets/Audio` removed, the playlist is empty; the files stay in git history, commit 02bacb8). The rewarded "Sunshine" unit is now Fruit Tree's own (`FruitTreeReleaseConfig.RewardedAdUnitId`, production builds only).

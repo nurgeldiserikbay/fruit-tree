@@ -402,19 +402,42 @@ namespace FruitTree
         public bool PhotoSceneActive => photoSceneActive;
         public PhotoScene CurrentPhotoScene => photoScene;
 
+        /// <summary>How clear the air is: 1 in clear weather, 0 in mist, cloud, rain and storm.</summary>
+        public static float ClearAir(float weatherFog) => Mathf.Clamp01((weatherFog - 1f) / .25f);
+
+        /// <summary>
+        /// How far the fog sits for the weather and the hour together. Clear
+        /// weather lifts most of the dawn and night haze and moves the fog
+        /// further out, so choosing CLEAR visibly clears the air.
+        /// </summary>
+        public static float FogFactor(float weatherFog, float dayFog)
+        {
+            float clear = ClearAir(weatherFog);
+            return weatherFog * Mathf.Lerp(dayFog, 1f, .75f * clear) * (1f + .35f * clear);
+        }
+
         private void ApplyFogRange()
         {
             // Never past 33 m: the ground mesh edge must stay hidden in any weather.
-            RenderSettings.fogStartDistance = (photoSceneActive ? photoScene.FogStart : 16f) * weatherFog * dayFog;
+            float factor = FogFactor(weatherFog, dayFog);
+            RenderSettings.fogStartDistance = Mathf.Min(30f,
+                (photoSceneActive ? photoScene.FogStart : 16f) * factor);
             RenderSettings.fogEndDistance = Mathf.Min(33f,
-                (photoSceneActive ? photoScene.FogEnd : 33f) * weatherFog * dayFog);
+                (photoSceneActive ? photoScene.FogEnd : 33f) * factor);
+            if (!photoSceneActive || skyMaterial == null) return;
+            // Clear air also thins the haze laid over the photo (a misty photo
+            // keeps the mist it was taken in).
+            float clear = ClearAir(weatherFog);
+            if (skyMaterial.HasProperty("_PanoramaMist"))
+                skyMaterial.SetFloat("_PanoramaMist", photoScene.Mist * (1f - .65f * clear));
+            if (skyMaterial.HasProperty("_PanoramaSoftness"))
+                skyMaterial.SetFloat("_PanoramaSoftness", photoScene.Softness * (1f - .45f * clear));
         }
 
         private void ApplyPhotoScene(bool enabled, EnvironmentTheme theme)
         {
             photoSceneActive = enabled;
             photoScene = PhotoScene.For(theme);
-            ApplyFogRange();
             if (skyMaterial.HasProperty("_PanoramaHorizonHeight"))
                 skyMaterial.SetFloat("_PanoramaHorizonHeight",
                     enabled ? -.11f : defaultPanoramaHorizon);
@@ -425,6 +448,7 @@ namespace FruitTree
                 skyMaterial.SetFloat("_PanoramaSoftness", enabled ? photoScene.Softness : 0f);
             if (skyMaterial.HasProperty("_PanoramaMist"))
                 skyMaterial.SetFloat("_PanoramaMist", enabled ? photoScene.Mist : 0f);
+            ApplyFogRange(); // after the photo's own values: clear air thins its haze
             // The photo's own ground continues the terrain past its far edge.
             if (skyMaterial.HasProperty("_PanoramaGroundFade"))
                 skyMaterial.SetFloat("_PanoramaGroundFade",
