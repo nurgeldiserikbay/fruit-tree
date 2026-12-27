@@ -13,6 +13,7 @@ Shader "FruitTree/SoftSky"
         _PanoramaSoftness ("Panorama Distance Softness", Range(0,1)) = 0
         _PanoramaMist ("Panorama Ground Mist", Range(0,1)) = 0
         _WeatherTint ("Weather Light", Color) = (1,1,1,1)
+        _WeatherVeil ("Weather Veil", Range(0,1)) = 0
     }
     SubShader
     {
@@ -36,6 +37,7 @@ Shader "FruitTree/SoftSky"
             float _PanoramaSoftness;
             float _PanoramaMist;
             float4 _WeatherTint;
+            float _WeatherVeil;
             struct appdata { float4 vertex : POSITION; };
             struct v2f { float4 pos: SV_POSITION; float3 dir : TEXCOORD0; };
             v2f vert(appdata v)
@@ -118,6 +120,11 @@ Shader "FruitTree/SoftSky"
                     sky.rgb = lerp(sky.rgb, panorama,
                         saturate(_PanoramaBlend * groundFade));
                 }
+                // Weather veil (mist most of all): the distance dissolves into
+                // the scene's pale fog colour, fully at the horizon and about
+                // half way up the sky, so a misty day reads at a glance.
+                float veilShape = .5 + .5 * exp(-abs(i.dir.y) * 3.0);
+                sky.rgb = lerp(sky.rgb, unity_FogColor.rgb, saturate(_WeatherVeil * veilShape));
                 return sky;
             }
             ENDCG

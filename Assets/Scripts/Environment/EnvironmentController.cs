@@ -120,18 +120,29 @@ namespace FruitTree
 
         // Current weather, layered over whichever theme palette is displayed.
         private Color weatherTint = Color.white;
-        private float weatherSun = 1f, weatherFog = 1f, weatherFlash;
+        private float weatherSun = 1f, weatherFog = 1f, weatherFlash, weatherVeil;
         private static readonly Color LightningColor = new Color(1.25f, 1.28f, 1.4f);
+        /// <summary>The pale air a veiled distance fades into (before the light of the hour).</summary>
+        public static readonly Color VeilAir = new Color(.86f, .89f, .9f);
         public static readonly int WeatherDimId = Shader.PropertyToID("_WeatherDim");
 
         /// <summary>Applies weather light over the theme without rebuilding anything.</summary>
-        public void SetWeatherLook(Color tint, float sunScale, float fogScale, float flash)
+        public void SetWeatherLook(Color tint, float sunScale, float fogScale, float flash, float veil = 0f)
         {
             weatherTint = tint;
             weatherSun = sunScale;
             weatherFog = fogScale;
             weatherFlash = Mathf.Clamp01(flash);
+            weatherVeil = Mathf.Clamp01(veil);
             if (paletteInitialized) ApplyWeatherLighting(displayedPalette);
+        }
+
+        /// <summary>The fog colour with a veil of pale air laid over it (mist is light, not murky).</summary>
+        public static Color VeiledFog(Color fog, Color light, float veil)
+        {
+            Color veiled = Color.Lerp(fog, VeilAir * light, .5f * Mathf.Clamp01(veil));
+            veiled.a = 1f;
+            return veiled;
         }
 
         /// <summary>The weather and hour light now on the sky and the trees (white at a clear noon).</summary>
@@ -186,8 +197,10 @@ namespace FruitTree
             }
             // Photo themes: distance dissolves into a colour taken from the photo.
             Color fog = (photoSceneActive ? photoScene.Fog : palette.horizon) * light;
-            fog.a = 1f;
-            RenderSettings.fogColor = fog;
+            RenderSettings.fogColor = VeiledFog(fog, light, weatherVeil);
+            // Mist and rain hide the far distance of the sky as well.
+            if (skyMaterial != null && skyMaterial.HasProperty("_WeatherVeil"))
+                skyMaterial.SetFloat("_WeatherVeil", weatherVeil);
             ApplyFogRange();
             Color ambient = palette.ambient * light;
             ambient.a = palette.ambient.a;

@@ -37,6 +37,27 @@ namespace FruitTree.Tests
         }
 
         [Test]
+        public void MistIsVisiblyMisty()
+        {
+            WeatherLook clear = WeatherLook.For(WeatherKind.Clear);
+            WeatherLook mist = WeatherLook.For(WeatherKind.Mist);
+            WeatherLook cloudy = WeatherLook.For(WeatherKind.Cloudy);
+            Assert.AreEqual(0f, clear.Veil, 1e-4f, "CLEAR has no veil");
+            Assert.Greater(mist.Veil, .6f, "MIST hides the far distance in pale air");
+            Assert.Greater(mist.Veil, cloudy.Veil * 3f, "much more than a cloudy day");
+            Assert.Less(EnvironmentController.FogFactor(mist.FogScale, 1f),
+                EnvironmentController.FogFactor(cloudy.FogScale, 1f) * .75f, "and its fog comes in closer");
+            Assert.Greater(mist.Tint.grayscale, cloudy.Tint.grayscale + .15f, "yet it stays bright, not gloomy");
+
+            var forest = new Color(.30f, .40f, .30f);
+            Color veiled = EnvironmentController.VeiledFog(forest, Color.white, mist.Veil);
+            Assert.Greater(veiled.grayscale, forest.grayscale + .15f, "a misty fog is pale, not murky green");
+            Assert.AreEqual(forest, EnvironmentController.VeiledFog(forest, Color.white, 0f), "no veil, same fog");
+            Color night = EnvironmentController.VeiledFog(forest, new Color(.4f, .47f, .7f), mist.Veil);
+            Assert.Less(night.grayscale, veiled.grayscale, "the veil follows the light of the hour");
+        }
+
+        [Test]
         public void KeptTimesOfDayShowTheirOwnLook()
         {
             Assert.IsNull(DayCycle.HourFor(DayCycle.TimeChoice.Clock), "CLOCK follows the phone");
@@ -47,7 +68,8 @@ namespace FruitTree.Tests
             Assert.Greater(morning.BirdRate, 1.5f, "Morning is the bird chorus");
             Assert.Less(morning.FogScale, .7f, "Morning keeps its mist");
             Assert.AreEqual(Color.white, day.Tint, "DAY is the orchard as it always looked");
-            Assert.Greater(evening.Tint.r, evening.Tint.b + .2f, "Evening is golden");
+            Assert.Greater(evening.Tint.r, evening.Tint.b + .4f, "Evening is clearly golden");
+            Assert.Less(evening.Tint.b, .7f, "with the blue taken out of the light");
             Assert.AreEqual(1f, night.Fireflies, 1e-4f, "Night has all its fireflies");
             Assert.AreEqual(0f, night.BirdRate, 1e-4f);
         }

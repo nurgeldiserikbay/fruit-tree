@@ -1,5 +1,13 @@
 # Fruit Tree development state
 
+## Every setting shows what it says (2026-12-28)
+
+- [x] Went through each setting after the CLEAR report: SOUND, SOUND LEVELS, MUSIC, MOTION (tree sway, fruit regrowth, pick springs, basket, scenery blend, lightning flash; saved), VIBRATION, SCENERY, GRAPHICS (shadow, falling leaves, wildlife, leaf count; regrows the same tree), the sleep timer and slow view all do what their labels say. Play-mode screenshots of every weather and kept time of day in the misty forest and the park.
+- [x] **MIST** looked almost like CLEAR (fog x0.85 against cloudy x0.90, nothing on the sky). It now brings the fog in close (x0.62) and lays a pale veil over the distance (`WeatherLook.Veil`, `_WeatherVeil` in `SoftSky`: the sky dissolves into the fog colour, fully at the horizon and half way up), and its fog turns pale instead of murky (`EnvironmentController.VeiledFog`). Clouds, rain and storm get a lighter veil (0.15, 0.3, 0.3); CLEAR none.
+- [x] **EVENING** (19:00) looked almost like midday. The golden hour is warmer (tint 1.12/0.86/0.64, was 1.08/0.93/0.78), on the clock as well.
+- [x] **Verified:** EditMode 229/229 (1 new: mist veils the distance, comes in closer than cloud, stays bright, its fog is pale and follows the hour's light; evening test stricter). PlayMode 16/16. Screenshots: the forest in MIST stands in pale fog; the evening sky is golden.
+- [ ] On a phone: VIBRATION uses the system "touch" tick, so it is felt only when touch vibration is on in the phone's settings.
+
 ## CLEAR clears the air (2026-12-27)
 
 - [x] Report from the phone: "chose CLEAR but the fog did not lift". Two causes: the first scenery is a photo of a pine forest taken in fog (that mist is part of the picture), and CLEAR only moved the 3D fog a little (x1.25), leaving the dawn and night haze and the haze laid over the photo as they were.

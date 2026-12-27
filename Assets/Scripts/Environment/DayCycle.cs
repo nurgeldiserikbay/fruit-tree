@@ -61,7 +61,7 @@ namespace FruitTree
             new DayLook(new Color(1.01f, .98f, .94f), .95f, .80f, 0f, 0f, 1.5f, .8f),       // morning
             new DayLook(Color.white, 1f, 1f, 0f, 0f, 1f, 1f),                                // day
             new DayLook(Color.white, 1f, 1f, 0f, 0f, 1f, 1f),                                // 17:30
-            new DayLook(new Color(1.08f, .93f, .78f), .92f, .95f, 0f, 0f, 1.2f, .7f),       // golden hour
+            new DayLook(new Color(1.12f, .86f, .64f), .90f, .95f, 0f, 0f, 1.2f, .7f),       // golden hour
             new DayLook(new Color(.72f, .64f, .74f), .45f, .85f, .55f, .6f, .3f, 0f),       // dusk
             new DayLook(Night, .16f, .85f, 1f, 1f, 0f, 0f),                                  // 21:30
         };

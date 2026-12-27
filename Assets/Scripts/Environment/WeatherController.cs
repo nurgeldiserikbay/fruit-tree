@@ -9,9 +9,11 @@ namespace FruitTree
     {
         public readonly Color Tint;
         public readonly float SunScale, FogScale, Rain, BirdGapMin, BirdGapMax;
+        /// <summary>0-1: how much of the far distance dissolves into pale air (most in mist).</summary>
+        public readonly float Veil;
 
         public WeatherLook(Color tint, float sunScale, float fogScale, float rain,
-            float birdGapMin, float birdGapMax)
+            float birdGapMin, float birdGapMax, float veil = 0f)
         {
             Tint = tint;
             SunScale = sunScale;
@@ -19,6 +21,7 @@ namespace FruitTree
             Rain = rain;
             BirdGapMin = birdGapMin;
             BirdGapMax = birdGapMax;
+            Veil = veil;
         }
 
         public bool HasBirds => BirdGapMax > 0f;
@@ -30,13 +33,14 @@ namespace FruitTree
                 case WeatherKind.Clear:
                     return new WeatherLook(new Color(1.04f, 1.03f, .98f), 1.22f, 1.25f, 0f, 2.5f, 7f);
                 case WeatherKind.Mist:
-                    return new WeatherLook(new Color(.96f, .98f, .98f), .80f, .85f, 0f, 5f, 12f);
+                    // Bright but soft: the fog comes in close and the distance turns pale.
+                    return new WeatherLook(new Color(.96f, .98f, .98f), .80f, .62f, 0f, 5f, 12f, .72f);
                 case WeatherKind.Cloudy:
-                    return new WeatherLook(new Color(.76f, .79f, .84f), .55f, .90f, 0f, 8f, 18f);
+                    return new WeatherLook(new Color(.76f, .79f, .84f), .55f, .90f, 0f, 8f, 18f, .15f);
                 case WeatherKind.Rain:
-                    return new WeatherLook(new Color(.56f, .60f, .67f), .32f, .62f, .6f, 0f, 0f);
+                    return new WeatherLook(new Color(.56f, .60f, .67f), .32f, .62f, .6f, 0f, 0f, .3f);
                 default:
-                    return new WeatherLook(new Color(.36f, .39f, .47f), .18f, .50f, 1f, 0f, 0f);
+                    return new WeatherLook(new Color(.36f, .39f, .47f), .18f, .50f, 1f, 0f, 0f, .3f);
             }
         }
     }
@@ -291,7 +295,7 @@ namespace FruitTree
         {
             RainAmount = look.Rain;
             if (environment != null)
-                environment.SetWeatherLook(look.Tint, look.SunScale, look.FogScale, flash);
+                environment.SetWeatherLook(look.Tint, look.SunScale, look.FogScale, flash, look.Veil);
             if (rainMaterial != null) rainMaterial.SetFloat("_Intensity", look.Rain);
             // Leaves move more in wind and rain; falling leaves come more often.
             Shader.SetGlobalFloat(WindGustId, look.Rain * 2f + Mathf.Clamp01(1f - look.SunScale) * .8f);
@@ -351,7 +355,8 @@ namespace FruitTree
                 Mathf.Lerp(from.FogScale, to.FogScale, t),
                 Mathf.Lerp(from.Rain, to.Rain, t),
                 Mathf.Lerp(from.BirdGapMin, to.BirdGapMin, t),
-                t < .5f ? from.BirdGapMax : to.BirdGapMax);
+                t < .5f ? from.BirdGapMax : to.BirdGapMax,
+                Mathf.Lerp(from.Veil, to.Veil, t));
         }
 
         public static WeatherKind PickInitial(double roll)
