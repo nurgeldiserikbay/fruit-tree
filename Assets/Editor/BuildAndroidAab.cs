@@ -69,6 +69,8 @@ namespace FruitTree.Editor
             FruitReachabilityAudit.AuditAllSpecies();
 
             bool previousBundleSetting = EditorUserBuildSettings.buildAppBundle;
+            var previousSymbolLevel = UnityEditor.Android.UserBuildSettings.DebugSymbols.level;
+            var previousSymbolFormat = UnityEditor.Android.UserBuildSettings.DebugSymbols.format;
             bool loadedSigning = false;
             try
             {
@@ -84,6 +86,14 @@ namespace FruitTree.Editor
                         "Settings. Do not commit keystores or secrets.");
 
                 EditorUserBuildSettings.buildAppBundle = true;
+                // Native debug symbols, so Play can show readable crash reports:
+                // packed inside the bundle (Play picks them up on upload) and as
+                // a .symbols.zip next to it, for App bundle explorer if needed.
+                UnityEditor.Android.UserBuildSettings.DebugSymbols.level =
+                    Unity.Android.Types.DebugSymbolLevel.SymbolTable;
+                UnityEditor.Android.UserBuildSettings.DebugSymbols.format =
+                    Unity.Android.Types.DebugSymbolFormat.Zip |
+                    Unity.Android.Types.DebugSymbolFormat.IncludeInBundle;
                 var options = new BuildPlayerOptions
                 {
                     scenes = new[] { scene },
@@ -98,6 +108,8 @@ namespace FruitTree.Editor
                     !File.Exists(path))
                     throw new InvalidOperationException(
                         "Signed Android App Bundle build did not finish successfully.");
+                Debug.Log("Fruit Tree bundle version " + PlayerSettings.bundleVersion + " (" +
+                    PlayerSettings.Android.bundleVersionCode + ")");
                 Debug.Log("Fruit Tree signed Android App Bundle generated at: " + path +
                     (testAds ? ". TEST ADS ONLY: upload to internal or closed testing."
                              : ". REAL ADS: upload to production only after testing."));
@@ -105,6 +117,8 @@ namespace FruitTree.Editor
             finally
             {
                 EditorUserBuildSettings.buildAppBundle = previousBundleSetting;
+                UnityEditor.Android.UserBuildSettings.DebugSymbols.level = previousSymbolLevel;
+                UnityEditor.Android.UserBuildSettings.DebugSymbols.format = previousSymbolFormat;
                 if (loadedSigning)
                 {
                     // Keep no passwords in the session and no local key path in
