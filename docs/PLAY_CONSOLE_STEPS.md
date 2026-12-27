@@ -28,25 +28,35 @@ All apps → Create app:
 - **Short description** (до 80 символов):
 
   ```
-  Relax, rotate beautiful 3D fruit trees and pick every last fruit.
+  Pick fruit from calm 3D trees, grow your own garden and simply relax.
   ```
 
-- **Full description:**
+- **Full description** (обновлено 2026-12-28: сад, спокойная панель, пианино):
 
   ```
   Welcome to Fruit Tree, a calm 3D fruit-picking game for the whole family.
 
   Rotate each tree, look between the branches and gently pick ripe fruit, one by one. Pick every fruit to unlock the next tree, and come back to any tree you have cleared: it can bloom again whenever you like.
 
+  GROW YOUR OWN GARDEN
+  Every tree you pick clean gives you a seed. Plant it in My Garden, water it and watch a tiny sapling grow, day by day, into a fruit tree of your own. Nothing ever wilts: your garden simply waits for you.
+
+  MAKE IT YOUR CALM
+  • Choose the weather: clear sky, soft mist, clouds, gentle rain or a distant storm
+  • Choose the time of day, or let the orchard follow your clock: misty mornings with birdsong, golden evenings, nights with fireflies and crickets
+  • A sleep timer slowly fades the sound and the screen
+  • A slow view drifts around the tree while you rest
+
+  AND ALSO
   • 10 fruit trees: apple, pear, cherry, peach, orange, apricot, plum, lemon, mandarin and pomegranate
-  • 8 peaceful landscapes, from a quiet meadow to a lakeside and a Japanese garden
-  • Changing weather: sunshine, mist, soft rain and distant thunder
-  • Calm music, birdsong and a gentle sound for every fruit
+  • 8 peaceful landscapes, from a misty forest to a lakeside and a Japanese garden
+  • Soft piano music composed as you play, birdsong and a gentle note for every fruit
+  • Rare little moments to discover: a rainbow after the rain, a hedgehog at dusk, a falling star. Each one is kept in your diary
   • A friendly hint helps you find the last few fruits
   • No timers, no lives, no pressure
   • Works offline; progress is saved on your device
 
-  Fruit Tree contains ads that are suitable for children. A one-time "Remove Ads" purchase, protected by a parent check, turns them off.
+  Fruit Tree contains ads that are suitable for children. In your garden you can choose to watch a short video to give a young tree extra sunshine; it is always optional. A one-time "Remove Ads" purchase, protected by a parent check, turns all ads off, and the sunshine then comes without a video.
 
   Take your time. The garden can wait.
   ```
