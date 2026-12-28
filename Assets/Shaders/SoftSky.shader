@@ -38,6 +38,10 @@ Shader "FruitTree/SoftSky"
             float _PanoramaMist;
             float4 _WeatherTint;
             float _WeatherVeil;
+            // Globals for the "magic" look (unset = 0 = off): how much of it,
+            // and the direction towards the sun with how bright it shines in w.
+            float _MagicLook;
+            float4 _MagicSunDir;
             struct appdata { float4 vertex : POSITION; };
             struct v2f { float4 pos: SV_POSITION; float3 dir : TEXCOORD0; };
             v2f vert(appdata v)
@@ -95,9 +99,13 @@ Shader "FruitTree/SoftSky"
                     // Aerial perspective: a slightly blurred, paler and less
                     // saturated distance keeps the sharp 3D tree in front of it.
                     fixed3 panorama = tex2Dbias(_Panorama,
-                        float4(uv, 0.0, _PanoramaSoftness * 1.6)).rgb;
+                        float4(uv, 0.0, _PanoramaSoftness * 1.6 + _MagicLook * 1.9)).rgb;
                     float luma = dot(panorama, float3(.3, .59, .11));
-                    panorama = lerp(panorama, luma.xxx, .22 * _PanoramaSoftness);
+                    panorama = lerp(panorama, luma.xxx, .22 * _PanoramaSoftness * (1.0 - _MagicLook));
+                    // Magic: the photo softens into a light, warm, painted backdrop.
+                    fixed3 dreamy = panorama * .78 + fixed3(.21, .18, .12);
+                    dreamy = lerp(dot(dreamy, float3(.3, .59, .11)).xxx, dreamy, 1.15);
+                    panorama = lerp(panorama, dreamy, _MagicLook * .85);
                     panorama *= _WeatherTint.rgb;
                     panorama = lerp(panorama, hazeColor,
                         .34 * _PanoramaSoftness * exp(-abs(dir.y) * 4.5));
@@ -125,6 +133,10 @@ Shader "FruitTree/SoftSky"
                 // half way up the sky, so a misty day reads at a glance.
                 float veilShape = .5 + .5 * exp(-abs(i.dir.y) * 3.0);
                 sky.rgb = lerp(sky.rgb, unity_FogColor.rgb, saturate(_WeatherVeil * veilShape));
+                // Magic: a soft warm glow on the side of the sky the sun is on.
+                float towardSun = saturate(dot(normalize(i.dir), _MagicSunDir.xyz));
+                sky.rgb += fixed3(1.0, .84, .58) * _WeatherTint.rgb *
+                    (pow(towardSun, 5.0) * .2 + pow(towardSun, 48.0) * .4) * _MagicLook * _MagicSunDir.w;
                 return sky;
             }
             ENDCG

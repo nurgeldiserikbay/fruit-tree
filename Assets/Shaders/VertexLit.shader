@@ -45,6 +45,9 @@ Shader "FruitTree/VertexLit"
             // The branch, freed of the fruit's weight, springs up and settles.
             float _PickSpringAmount;
             float _PickSpringActive;
+            // Global "magic" look, 0 (unset) to 1: warm sunlight, cool shade,
+            // a golden rim where light comes through the leaves, a little more colour.
+            float _MagicLook;
             float4 _PickSprings[4];
             sampler2D _MainTex;
             float4 _MainTex_ST;
@@ -62,7 +65,7 @@ Shader "FruitTree/VertexLit"
                 float3 normal: TEXCOORD0;
                 float2 uv: TEXCOORD1;
                 UNITY_FOG_COORDS(2)
-                float2 worldXZ: TEXCOORD3;
+                float3 worldPos: TEXCOORD3;
             };
             v2f vert(appdata v)
             {
@@ -92,7 +95,7 @@ Shader "FruitTree/VertexLit"
                 if (_NeutralVertex > .5)
                     vertexColor.rgb = dot(v.color.rgb, float3(.3, .59, .11)) / .47;
                 o.color = vertexColor * _Color;
-                o.worldXZ = mul(unity_ObjectToWorld, float4(local, 1)).xz;
+                o.worldPos = mul(unity_ObjectToWorld, float4(local, 1)).xyz;
                 o.uv = TRANSFORM_TEX(v.uv, _MainTex);
                 UNITY_TRANSFER_FOG(o, o.pos);
                 return o;
@@ -118,10 +121,32 @@ Shader "FruitTree/VertexLit"
                 // opaque wood, grass and scenery materials unchanged.
                 clip(tex.a - _AlphaCutoff);
                 fixed4 pixel = fixed4(tex.rgb * i.color.rgb * light * (1.0 - _WeatherDim), 1);
+                if (_MagicLook > .001)
+                {
+                    // Warm where the sun reaches, cool in the shade.
+                    float3 lit = _AmbientLight * float3(.84, .93, 1.1) +
+                        (1.0 - _AmbientLight) * saturate(leafLight) * float3(1.2, 1.02, .76);
+                    float3 albedo = tex.rgb * i.color.rgb * (1.0 - _WeatherDim);
+                    float3 magic = albedo * lit;
+                    // Edges glow gold, most of all with the sun behind them.
+                    float3 toEye = normalize(_WorldSpaceCameraPos - i.worldPos);
+                    float edge = pow(saturate(1.0 - abs(dot(n, toEye))), 2.0);
+                    float behind = saturate(dot(-toEye, sun) * .5 + .5);
+                    float leaf = step(.001, _LeafTranslucency);
+                    magic += float3(1.0, .8, .45) * edge * (.45 + .55 * behind) *
+                        lerp(.15, .7, leaf) * (1.0 - _WeatherDim) * (albedo + .15);
+                    // Softer, lighter shadows and richer colour, as in a picture
+                    // book; the night keeps most of its darkness.
+                    float night = dot(_WeatherDim, float3(.333, .333, .333));
+                    magic = lerp(magic, sqrt(max(magic, 0.0)), .22 * saturate(1.0 - night * 1.5));
+                    float luma = dot(magic, float3(.3, .59, .11));
+                    magic = lerp(luma.xxx, magic, 1.28) * 1.04;
+                    pixel.rgb = lerp(pixel.rgb, magic, _MagicLook);
+                }
                 UNITY_APPLY_FOG(i.fogCoord, pixel);
                 // Beyond the player's orbit the ground melts into the 360 photo.
                 if (_GroundFade > .5)
-                    pixel.a = 1.0 - smoothstep(9.0, 22.0, length(i.worldXZ));
+                    pixel.a = 1.0 - smoothstep(9.0, 22.0, length(i.worldPos.xz));
                 return pixel;
             }
             ENDCG

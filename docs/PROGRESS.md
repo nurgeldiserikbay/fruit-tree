@@ -1,5 +1,14 @@
 # Fruit Tree development state
 
+
+## Trial: a warm, magical look (2026-12-29)
+
+- [x] The user felt something was missing to draw players in, and agreed to try a soft magical look instead of realism. Built as one switch (`MagicAtmosphere`, off by default, pref `FruitTree.MagicLook`; previews use `MagicAtmosphere.Override`), so the game is unchanged until it is turned on.
+- [x] Trees and grass (`VertexLit`, global `_MagicLook`): warm sunlight and cool shade, a golden rim on leaf edges, lighter shadows (kept dark at night) and richer colour. Sky (`SoftSky`): the photo softens into a light, warm, blurred backdrop, plus a glow on the sun's side.
+- [x] Light from the top left of the view and soft corners (two camera-fitted layers on the `Moment` material), 7 light rays crossing the front of the crown from the top left (they turn after the camera), 90 motes drifting in the sun on the player's side (`Glow`), 14 golden sparks rising from every picked fruit, fruit a little brighter and glossier. Rays and motes fade out at night and in rain.
+- [x] **Verified:** EditMode 229/229 and PlayMode 16/16 with the look off. Play-mode screenshots off/on: noon, evening, mist, park, night, and a pick.
+- [ ] Waiting for the user's verdict; then try it on the phone (motion, cost on a slower phone), and decide on a setting or making it the default.
+
 ## Every setting shows what it says (2026-12-28)
 
 - [x] Went through each setting after the CLEAR report: SOUND, SOUND LEVELS, MUSIC, MOTION (tree sway, fruit regrowth, pick springs, basket, scenery blend, lightning flash; saved), VIBRATION, SCENERY, GRAPHICS (shadow, falling leaves, wildlife, leaf count; regrows the same tree), the sleep timer and slow view all do what their labels say. Play-mode screenshots of every weather and kept time of day in the misty forest and the park.
