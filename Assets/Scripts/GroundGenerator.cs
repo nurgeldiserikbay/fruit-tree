@@ -103,7 +103,51 @@ namespace FruitTree
             Create("Meadow Terrain", CreateTerrainMesh(), material);
             Create("Merged Grass", CreateGrassMesh(), grassMaterial);
             CreateIllustratedGrass();
+            CreateWildflowers(shader);
             ApplyPhotoState();
+            GraphicsQuality.Changed += BuildWildflowers;
+        }
+
+        private Material flowerMaterial;
+        private MeshFilter flowerFilter;
+        private int flowerCount = -1;
+
+        /// <summary>The flowers now growing round the tree (fewer on GRAPHICS: LOW).</summary>
+        public int WildflowerVertices => flowerFilter != null && flowerFilter.sharedMesh != null ?
+            flowerFilter.sharedMesh.vertexCount : 0;
+
+        // Flowers belong to the grass: they show and fade with it, so gravel
+        // gardens and the lake shore stay as the photo shows them.
+        private void CreateWildflowers(Shader shader)
+        {
+            flowerMaterial = new Material(shader) { name = "Wildflowers" };
+            if (flowerMaterial.HasProperty("_Wind")) flowerMaterial.SetFloat("_Wind", Wildflowers.Wind);
+            if (flowerMaterial.HasProperty("_AmbientLight")) flowerMaterial.SetFloat("_AmbientLight", .74f);
+            if (flowerMaterial.HasProperty("_LeafTranslucency")) flowerMaterial.SetFloat("_LeafTranslucency", .3f);
+            if (flowerMaterial.HasProperty("_Cull")) flowerMaterial.SetFloat("_Cull", 0f);
+            generated.Add(flowerMaterial);
+            BuildWildflowers();
+        }
+
+        private void BuildWildflowers()
+        {
+            if (this == null || flowerMaterial == null) return;
+            int count = GraphicsQuality.High ? Wildflowers.FullCount : Wildflowers.LowCount;
+            if (count == flowerCount) return;
+            flowerCount = count;
+            Mesh mesh = Wildflowers.Create(count);
+            if (flowerFilter == null)
+            {
+                flowerFilter = Create("Merged Wildflowers", mesh, flowerMaterial);
+                return;
+            }
+            Mesh old = flowerFilter.sharedMesh;
+            generated.Add(mesh);
+            flowerFilter.sharedMesh = mesh;
+            if (old == null) return;
+            generated.Remove(old);
+            if (Application.isPlaying) Destroy(old);
+            else DestroyImmediate(old);
         }
 
         // Art pack path: Assets/Art/Vegetation/Grass/grass_01.png ...
@@ -273,12 +317,13 @@ namespace FruitTree
             return mesh;
         }
 
-        private void Create(string label, Mesh mesh, Material material)
+        private MeshFilter Create(string label, Mesh mesh, Material material)
         {
             generated.Add(mesh);
             var child = new GameObject(label);
             child.transform.SetParent(transform, false);
-            child.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var filter = child.AddComponent<MeshFilter>();
+            filter.sharedMesh = mesh;
             var renderer = child.AddComponent<MeshRenderer>();
             renderer.sharedMaterial = material;
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
@@ -288,10 +333,12 @@ namespace FruitTree
                 grassMaterials.Add(material);
                 grassRenderers.Add(renderer);
             }
+            return filter;
         }
 
         private void OnDestroy()
         {
+            GraphicsQuality.Changed -= BuildWildflowers;
             foreach (var asset in generated)
             {
                 if (asset == null) continue;

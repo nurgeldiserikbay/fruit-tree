@@ -1,0 +1,189 @@
+using NUnit.Framework;
+using UnityEngine;
+
+namespace FruitTree.Tests
+{
+    /// <summary>Wildflowers, a painted crown with windows, moss and the magic look on HIGH.</summary>
+    public sealed class PictureBookLookTests
+    {
+        [Test]
+        public void WildflowersKeepOffTheRootsBasketAndStream()
+        {
+            Assert.IsTrue(Wildflowers.Blocked(0f, 0f), "trunk");
+            Assert.IsTrue(Wildflowers.Blocked(HarvestBasket.Offset.x, HarvestBasket.Offset.z), "basket");
+            Vector3 brook = Brook.CenterAt(1f);
+            Assert.IsTrue(Wildflowers.Blocked(brook.x, brook.z), "stream");
+            Assert.IsFalse(Wildflowers.Blocked(2f, -2f), "open grass");
+
+            Mesh mesh = Wildflowers.Create(Wildflowers.FullCount);
+            try
+            {
+                // Stems start on the ground: every vertex sits beside an open spot.
+                foreach (Vector3 v in mesh.vertices)
+                {
+                    float fromTrunk = new Vector2(v.x, v.z).magnitude;
+                    Assert.Greater(fromTrunk, Wildflowers.InnerRadius - .15f);
+                    Assert.Less(fromTrunk, Wildflowers.OuterRadius + .2f);
+                    Assert.Less(v.y, .45f, "flowers stay low");
+                }
+            }
+            finally { Object.DestroyImmediate(mesh); }
+        }
+
+        [Test]
+        public void WildflowersAreOneLightMeshThatSwaysAtTheTop()
+        {
+            Mesh full = Wildflowers.Create(Wildflowers.FullCount);
+            Mesh low = Wildflowers.Create(Wildflowers.LowCount);
+            Mesh again = Wildflowers.Create(Wildflowers.FullCount);
+            try
+            {
+                Assert.That(full.vertexCount, Is.InRange(12000, 28000));
+                Assert.Less(low.vertexCount, full.vertexCount * .55f, "GRAPHICS: LOW grows fewer");
+                Assert.AreEqual(full.vertexCount, full.colors.Length);
+                Assert.AreEqual(full.vertexCount, full.normals.Length);
+                Assert.AreEqual(full.vertexCount, again.vertexCount, "same meadow every time");
+                Assert.AreEqual(full.vertices[100], again.vertices[100]);
+                var uv = full.uv;
+                int rooted = 0, swaying = 0;
+                foreach (Vector2 t in uv)
+                {
+                    if (t.y < .01f) rooted++;
+                    if (t.y > .99f) swaying++;
+                }
+                Assert.Greater(rooted, 0, "stem feet hold still");
+                Assert.Greater(swaying, full.vertexCount / 2, "heads move with the wind");
+                foreach (Vector3 n in full.normals)
+                    Assert.IsFalse(float.IsNaN(n.x) || float.IsNaN(n.y) || float.IsNaN(n.z));
+            }
+            finally
+            {
+                Object.DestroyImmediate(full);
+                Object.DestroyImmediate(low);
+                Object.DestroyImmediate(again);
+            }
+        }
+
+        [Test]
+        public void WildflowersGrowWithTheGrassAndHideOnGravel()
+        {
+            var root = new GameObject("Flower Ground");
+            var ground = root.AddComponent<GroundGenerator>();
+            const System.Reflection.BindingFlags hidden =
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+            try
+            {
+                // Edit Mode does not wake MonoBehaviours by itself.
+                typeof(GroundGenerator).GetMethod("Awake", hidden).Invoke(ground, null);
+                Transform flowers = root.transform.Find("Merged Wildflowers");
+                Assert.IsNotNull(flowers);
+                Assert.Greater(ground.WildflowerVertices, 0);
+                var renderer = flowers.GetComponent<MeshRenderer>();
+                Assert.AreEqual(UnityEngine.Rendering.ShadowCastingMode.Off, renderer.shadowCastingMode);
+                ground.SetPhotoGround(Texture2D.whiteTexture, Color.white, true, false);
+                Assert.IsFalse(renderer.enabled, "gravel gardens and the shore have no flowers");
+                ground.SetPhotoGround(Texture2D.whiteTexture, Color.white, true, true);
+                Assert.IsTrue(renderer.enabled);
+            }
+            finally
+            {
+                typeof(GroundGenerator).GetMethod("OnDestroy", hidden).Invoke(ground, null);
+                Object.DestroyImmediate(root);
+            }
+        }
+
+        [Test]
+        public void CrownHasWindowsAndToneMassesButKeepsItsFruitAndTop()
+        {
+            var root = new GameObject("Painted Crown");
+            try
+            {
+                var tree = root.AddComponent<TreeGenerator>();
+                tree.SetAutomaticGeneration(false);
+                tree.Configure("apple", 30, 122);
+                // The sunlit top never opens.
+                var centre = new Vector3(0f, 4f, 0f);
+                for (int i = 0; i < 40; i++)
+                {
+                    float a = i * .7f;
+                    Assert.IsFalse(tree.CrownWindow(centre + new Vector3(Mathf.Cos(a), 1.6f, Mathf.Sin(a)), centre, 3f));
+                }
+                int open = 0;
+                float warmest = 0f, coolest = 9f;
+                for (int i = 0; i < 400; i++)
+                {
+                    var p = new Vector3((i % 20) * .3f - 3f, 1.5f + (i / 20) * .15f, ((i * 7) % 20) * .3f - 3f);
+                    if (tree.CrownWindow(p, centre, 3f)) open++;
+                    Color tone = tree.ClumpTone(p);
+                    Assert.That(tone.g, Is.InRange(.7f, 1.3f));
+                    float warmth = tone.r / tone.b;
+                    warmest = Mathf.Max(warmest, warmth);
+                    coolest = Mathf.Min(coolest, warmth);
+                }
+                Assert.That(open, Is.InRange(8, 140), "a few windows, not a bare tree");
+                Assert.Greater(warmest - coolest, .25f, "warm and cool masses of green");
+                Assert.AreEqual(30, tree.Apples.Count);
+            }
+            finally { Object.DestroyImmediate(root); }
+        }
+
+        [Test]
+        public void MossGreensSomeOfTheBarkButNotAll()
+        {
+            var root = new GameObject("Mossy Tree");
+            try
+            {
+                var tree = root.AddComponent<TreeGenerator>();
+                tree.SetAutomaticGeneration(false);
+                tree.Configure("apple", 30, 122);
+                if (Resources.Load<Texture2D>("TreeTextures/Bark") == null)
+                    Assert.Ignore("Moss grows on the photo bark only.");
+                Color[] colors = root.transform.Find("Merged Wood").GetComponent<MeshFilter>().sharedMesh.colors;
+                int mossy = 0;
+                foreach (Color c in colors)
+                    if (c.g > c.r * 1.04f) mossy++;
+                Assert.Greater(mossy, colors.Length / 50, "moss shows");
+                Assert.Less(mossy, colors.Length * 3 / 5, "bark stays bark");
+            }
+            finally { Object.DestroyImmediate(root); }
+        }
+
+        [Test]
+        public void MagicLookFollowsGraphicsQuality()
+        {
+            bool wasHigh = GraphicsQuality.High;
+            bool? wasOverride = MagicAtmosphere.Override;
+            try
+            {
+                MagicAtmosphere.Override = null;
+                GraphicsQuality.Set(false);
+                Assert.IsFalse(MagicAtmosphere.Wanted, "LOW keeps the plain, cheaper look");
+                GraphicsQuality.Set(true);
+                Assert.AreEqual(MagicAtmosphere.Enabled, MagicAtmosphere.Wanted);
+            }
+            finally
+            {
+                GraphicsQuality.Set(wasHigh);
+                MagicAtmosphere.Override = wasOverride;
+            }
+        }
+
+        [Test]
+        public void ScreenLightSkipsCellsThatAddNothing()
+        {
+            Mesh full = MagicAtmosphere.BuildScreenMesh("Full", (x, y) => .2f);
+            Mesh corner = MagicAtmosphere.BuildScreenMesh("Corner", (x, y) => x < -.3f && y > .3f ? .2f : 0f);
+            try
+            {
+                Assert.AreEqual(8 * 14 * 6, full.triangles.Length);
+                Assert.Greater(corner.triangles.Length, 0);
+                Assert.Less(corner.triangles.Length, full.triangles.Length / 4);
+            }
+            finally
+            {
+                Object.DestroyImmediate(full);
+                Object.DestroyImmediate(corner);
+            }
+        }
+    }
+}

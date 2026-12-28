@@ -361,6 +361,12 @@ namespace FruitTree
                         Vector3 center = Vector3.Lerp(start, end, along) +
                             Vector3.up * Between(-.13f, .21f);
                         fruitAnchors.Add(center);
+                        // Painted crown: a whole clump shares one tone, and a few
+                        // clumps stay bare so the limbs and the sky show between them.
+                        // Both come from noise, not the seeded random, so every fruit
+                        // keeps its place and saved picks stay on the same fruit.
+                        Color clumpTone = photoTree ? ClumpTone(center) : Color.white;
+                        bool openWindow = photoTree && CrownWindow(center, crownCenter, crownRadius);
                         for (int leafIndex = 0; leafIndex < appleLeafCount; leafIndex++)
                         {
                             // Leaves grow in sprays around their twig,
@@ -377,26 +383,27 @@ namespace FruitTree
                             Vector3 direction = (twigDirection * .52f +
                                 spread.normalized * .74f +
                                 Vector3.up * Between(-.08f, .24f)).normalized;
-                            // Photo leaves need a wider tone range and a smaller
-                            // size, or the crown reads as flat overlapping cards.
-                            float tint = Between(-.065f,.065f) * (texturedLeaves ? 2.6f : 1f);
+                            // Leaf-to-leaf tone stays gentle: the variety lives in whole
+                            // clumps, so the crown reads as soft masses, not as noise.
+                            float tint = Between(-.065f,.065f) * (texturedLeaves ? 1.4f : 1f);
                             float photoScale = photoTree ? Between(.62f, .95f) * profile.PhotoLeafScale :
                                 texturedLeaves ? .72f : 1f;
+                            float leafLength = Between(profile.LeafLengthLow, profile.LeafLengthHigh);
+                            float leafWidth = Between(profile.LeafWidthLow, profile.LeafWidthHigh);
+                            if (openWindow) continue; // after every random draw
                             Color leafColor = (texturedLeaves
                                 ? photoLeafColor : profile.LeafColor) +
                                 new Color(tint, tint * .70f, tint * .48f);
                             Vector3 leafPoint = center + offset * .75f;
                             if (photoTree)
                                 // Each cluster reads as a puff: lit on top, darker beneath.
-                                leafColor *= CrownShade(leafPoint, crownCenter, crownRadius) *
-                                    Mathf.Lerp(.86f, 1.1f, Mathf.InverseLerp(-.3f, .3f, offset.y));
+                                leafColor *= clumpTone * CrownShade(leafPoint, crownCenter, crownRadius) *
+                                    Mathf.Lerp(.76f, 1.15f, Mathf.InverseLerp(-.3f, .3f, offset.y));
                             // Slightly rounder, shorter foliage cards read as
                             // a soft canopy instead of isolated spear tips.
                             foliage.Leaf(leafPoint, direction,
-                                Between(profile.LeafLengthLow, profile.LeafLengthHigh) *
-                                    (detailedTree ? .72f : .82f) * photoScale,
-                                Between(profile.LeafWidthLow, profile.LeafWidthHigh) *
-                                    (detailedTree ? .78f : .91f) * photoScale,
+                                leafLength * (detailedTree ? .72f : .82f) * photoScale,
+                                leafWidth * (detailedTree ? .78f : .91f) * photoScale,
                                 leafColor, profile.LeafOvalness,
                                 photoTree ? ((leafPoint - crownCenter).normalized +
                                     offset.normalized * .7f).normalized : (Vector3?)null);
@@ -430,7 +437,7 @@ namespace FruitTree
                     Color fillerColor = (texturedLeaves ? photoLeafColor : profile.LeafColor) +
                         new Color(shade, shade, shade * .5f);
                     if (photoTree)
-                        fillerColor *= CrownShade(fillerPoint, crownCenter, crownRadius);
+                        fillerColor *= ClumpTone(center) * CrownShade(fillerPoint, crownCenter, crownRadius);
                     foliage.Leaf(fillerPoint, direction,
                         Between(detailedTree ? .15f : .20f,
                             detailedTree ? .23f : .30f) * fillerScale,
@@ -459,7 +466,9 @@ namespace FruitTree
                 fruitAnchors[i] = fruitAnchors[index];
                 fruitAnchors[index] = swap;
             }
-            MakeMeshObject("Merged Wood", Track(wood.Build("Wood")), CreateBarkMaterial());
+            Mesh woodMesh = Track(wood.Build("Wood"));
+            if (photoBark) GrowMoss(woodMesh);
+            MakeMeshObject("Merged Wood", woodMesh, CreateBarkMaterial());
             MakeMeshObject("Merged Leaves", Track(foliage.Build("Leaves")), CreateLeafMaterial(leafArt));
             Mesh appleMesh = Track(profile.CreateFruitMesh());
             Color fruitColor = photoTree ? profile.FruitColor * profile.PhotoFruitTint :
@@ -726,6 +735,69 @@ namespace FruitTree
             float depth = Mathf.InverseLerp(.25f, .95f, fromCore.magnitude / radius);
             float outer = Mathf.Lerp(.62f, 1.18f, Mathf.SmoothStep(0f, 1f, depth));
             return outer * Mathf.Lerp(.8f, 1.05f, Mathf.InverseLerp(-1.6f, 1.2f, fromCore.y));
+        }
+
+        private static readonly Color WarmClump = new Color(1.13f, 1.06f, .76f);
+        private static readonly Color CoolClump = new Color(.84f, .96f, 1.08f);
+
+        /// <summary>
+        /// Broad masses of warmer and cooler green across the crown, the way a
+        /// painter blocks it in; neighbouring clumps share a tone.
+        /// </summary>
+        public Color ClumpTone(Vector3 point)
+        {
+            float offset = (seed % 211) * .173f;
+            float hue = Mathf.PerlinNoise(point.x * .62f + offset + 3.1f,
+                point.y * .62f + point.z * .41f + 7.7f);
+            float lift = Mathf.PerlinNoise(point.z * .95f + 11.7f,
+                point.y * .95f - point.x * .43f + offset);
+            float warmth = Mathf.Clamp((hue - .5f) * 3.2f, -1f, 1f);
+            Color tone = warmth >= 0f ? Color.Lerp(Color.white, WarmClump, warmth) :
+                Color.Lerp(Color.white, CoolClump, -warmth);
+            return tone * Mathf.Lerp(.88f, 1.12f, lift);
+        }
+
+        /// <summary>
+        /// A few clumps stay bare, in soft windows through the crown, so the
+        /// limbs show and the crown has depth. Its sunlit top stays whole.
+        /// </summary>
+        public bool CrownWindow(Vector3 point, Vector3 crownCenter, float crownRadius)
+        {
+            Vector3 fromCore = point - crownCenter;
+            if (fromCore.y > crownRadius * .45f) return false;
+            float offset = (seed % 197) * .219f;
+            float window = Mathf.PerlinNoise(point.x * .85f + 41.3f + offset,
+                point.y * .85f + point.z * .57f + 17.9f);
+            return window > CrownWindowThreshold;
+        }
+
+        public const float CrownWindowThreshold = .66f;
+
+        // Soft moss on the upper side of the limbs and round the foot of the
+        // trunk, baked once into the wood's vertex colours: no texture or cost.
+        private static readonly Color Moss = new Color(.74f, 1.22f, .44f);
+
+        private static void GrowMoss(Mesh mesh)
+        {
+            Vector3[] points = mesh.vertices;
+            Vector3[] normals = mesh.normals;
+            Color[] colors = mesh.colors;
+            if (colors.Length != points.Length || normals.Length != points.Length) return;
+            for (int i = 0; i < colors.Length; i++)
+            {
+                Vector3 p = points[i];
+                float onTop = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.1f, .75f, normals[i].y));
+                float low = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.35f, 2.2f, p.y));
+                // Round the foot of the trunk moss grows all round, thickest on the shady side.
+                float shady = Mathf.Lerp(.55f, 1f, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.35f, -.75f,
+                    normals[i].x * .55f - normals[i].z * .83f)));
+                float patch = Mathf.PerlinNoise(p.x * 3.3f + 5.3f, p.y * 2.4f + p.z * 3.1f + 1.7f);
+                float amount = Mathf.Clamp01(onTop * .9f + low * shady) *
+                    Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.3f, .52f, patch)) * .9f;
+                Color c = colors[i];
+                colors[i] = Color.Lerp(c, new Color(c.r * Moss.r, c.g * Moss.g, c.b * Moss.b, c.a), amount);
+            }
+            mesh.colors = colors;
         }
 
         private float Between(float min, float max) => min + (float)random.NextDouble() * (max - min);

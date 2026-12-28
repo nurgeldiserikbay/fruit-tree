@@ -4,11 +4,12 @@ using UnityEngine;
 namespace FruitTree
 {
     /// <summary>
-    /// Trial "magic" look, all switched by one value: warm light and golden
+    /// The "magic" look, all switched by one value: warm light and golden
     /// leaf edges on the trees (VertexLit), a soft dreamy sky with a sun glow
     /// (SoftSky), light rays through the crown, motes drifting in the sun,
-    /// juicier fruit and a few sparks for every picked fruit. Off unless
-    /// <see cref="Enabled"/>; with it off nothing in the scene changes.
+    /// juicier fruit and a few sparks for every picked fruit. On by default
+    /// with GRAPHICS: HIGH; LOW keeps the plain look for slower phones.
+    /// With it off nothing in the scene changes.
     /// </summary>
     public sealed class MagicAtmosphere : MonoBehaviour
     {
@@ -32,7 +33,7 @@ namespace FruitTree
         {
             get
             {
-                if (setting < 0) setting = PlayerPrefs.GetInt(PrefKey, 0) == 1 ? 1 : 0;
+                if (setting < 0) setting = PlayerPrefs.GetInt(PrefKey, 1) == 1 ? 1 : 0;
                 return setting == 1;
             }
             set
@@ -107,7 +108,8 @@ namespace FruitTree
             magic.environment = owner;
         }
 
-        private static bool Wanted => Override ?? Enabled;
+        /// <summary>Whether the look should be showing now.</summary>
+        public static bool Wanted => Override ?? (Enabled && GraphicsQuality.High);
 
         private void Awake() => Instance = this;
 
@@ -257,12 +259,13 @@ namespace FruitTree
             float distance = view.nearClipPlane + .05f;
             float height = 2f * distance * Mathf.Tan(view.fieldOfView * .5f * Mathf.Deg2Rad) * 1.04f;
             Vector3 size = new Vector3(height * view.aspect * 1.04f, height, 1f);
-            foreach (Transform layer in new[] { leak, vignette })
-            {
-                layer.SetPositionAndRotation(view.transform.position + view.transform.forward * distance,
-                    view.transform.rotation);
-                layer.localScale = size;
-            }
+            Vector3 at = view.transform.position + view.transform.forward * distance;
+            Quaternion facing = view.transform.rotation;
+            // Called every frame: no array, no garbage.
+            leak.SetPositionAndRotation(at, facing);
+            leak.localScale = size;
+            vignette.SetPositionAndRotation(at, facing);
+            vignette.localScale = size;
         }
 
         private void BuildScreenLight()
@@ -273,7 +276,7 @@ namespace FruitTree
                 // Brightest above the top left, falling softly down the view.
                 float fromCorner = new Vector2((x + .35f) * 1.3f, (y - .62f) * 1f).magnitude;
                 float top = Mathf.SmoothStep(0f, 1f, (y + .05f) / .6f);
-                return .27f * (1f - Mathf.SmoothStep(0f, 1f, fromCorner / .95f)) + .08f * top;
+                return .22f * (1f - Mathf.SmoothStep(0f, 1f, fromCorner / .95f)) + .06f * top;
             });
             vignetteMesh = BuildScreenMesh("Soft Corners", (x, y) =>
             {
@@ -317,7 +320,7 @@ namespace FruitTree
             var vertices = new Vector3[columns * rows];
             var colors = new Color[vertices.Length];
             var uvs = new Vector2[vertices.Length];
-            var triangles = new int[(columns - 1) * (rows - 1) * 6];
+            var triangles = new List<int>((columns - 1) * (rows - 1) * 6);
             for (int row = 0; row < rows; row++)
                 for (int column = 0; column < columns; column++)
                 {
@@ -327,15 +330,20 @@ namespace FruitTree
                     colors[v] = new Color(1f, 1f, 1f, Mathf.Clamp01(alpha(x, y)));
                     uvs[v] = Vector2.zero;
                 }
-            int t = 0;
             for (int row = 0; row < rows - 1; row++)
                 for (int column = 0; column < columns - 1; column++)
                 {
                     int a = row * columns + column;
-                    triangles[t++] = a; triangles[t++] = a + columns; triangles[t++] = a + 1;
-                    triangles[t++] = a + 1; triangles[t++] = a + columns; triangles[t++] = a + columns + 1;
+                    // Cells that add nothing are left out: on a phone every
+                    // full-screen pixel of a transparent layer costs fill rate.
+                    float most = Mathf.Max(Mathf.Max(colors[a].a, colors[a + 1].a),
+                        Mathf.Max(colors[a + columns].a, colors[a + columns + 1].a));
+                    if (most < .004f) continue;
+                    triangles.Add(a); triangles.Add(a + columns); triangles.Add(a + 1);
+                    triangles.Add(a + 1); triangles.Add(a + columns); triangles.Add(a + columns + 1);
                 }
-            var mesh = new Mesh { name = name, vertices = vertices, colors = colors, uv = uvs, triangles = triangles };
+            var mesh = new Mesh { name = name, vertices = vertices, colors = colors, uv = uvs };
+            mesh.SetTriangles(triangles, 0);
             mesh.bounds = new Bounds(Vector3.zero, new Vector3(1f, 1f, 1f));
             return mesh;
         }

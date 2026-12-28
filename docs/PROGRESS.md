@@ -1,5 +1,15 @@
 # Fruit Tree development state
 
+## A picture-book meadow round the tree (2026-12-29)
+
+- [x] The user shared a concept picture and a critique: the foliage is dense and noisy, the scene has no depth, the surroundings are monotonous. Agreed on the main point and fixed what a phone can afford; true bloom and screen blur (full-screen post effects on the built-in pipeline) stay out.
+- [x] **Wildflowers** (`Wildflowers`, `GroundGenerator`): patches of daisies, buttercups, bluebells and pink campion round the tree, 0.8-6.2 m from the trunk, thickest close to it, each on a stem with leaves, every third in a tuft of long grass. One merged texture-free mesh, one draw call: 520 flowers (23.5k vertices) on GRAPHICS: HIGH, 220 (about 10k) on LOW, rebuilt when GRAPHICS changes. Heads tilt outward towards the orbiting camera and sway in the wind; they keep clear of the roots, the basket and the stream. They show and fade with the grass, so the gravel gardens and the lake shore stay as their photos show them; in MY GARDEN they ring the bed.
+- [x] **A painted crown** (`TreeGenerator`): whole clumps share one tone in broad warm and cool masses of green (`ClumpTone`), leaf-to-leaf tone noise is about half what it was, each clump is lighter on top and darker beneath, and about one clump in ten below the sunlit top stays bare (`CrownWindow`), so limbs and sky show through: leaves 77.5k to 69.9k vertices. Both come from noise rather than the seeded random, so every fruit keeps its exact place and saved picks still match their fruit.
+- [x] **Moss** on the upper side of the limbs and round the foot of the trunk, thickest on the shady side: baked once into the wood's vertex colours.
+- [x] **The magic look is now the default** with GRAPHICS: HIGH (`MagicAtmosphere.Wanted`); LOW keeps the plain look. The light from the top left is a little softer (0.22, was 0.27). Its screen layers leave out the cells that add nothing (fill rate on a phone) and no longer make garbage every frame.
+- [x] **Verified:** EditMode 236/236 (7 new: flowers keep off roots, basket and stream; one light mesh that sways at the top, fewer on LOW; hidden on gravel; crown windows and tone masses with the top whole; moss on some bark; the magic look follows GRAPHICS; the screen light skips empty cells). PlayMode 16/16. Play-mode screenshots before and after: the misty forest and the park from the game camera, wide and at the foot of the tree, the evening and the evening garden, and MY GARDEN.
+- [ ] On a phone: frame rate on a slower phone with HIGH, how the flowers and the magic look feel in motion.
+
 
 ## Trial: a warm, magical look (2026-12-29)
 
