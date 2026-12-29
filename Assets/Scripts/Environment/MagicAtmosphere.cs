@@ -6,25 +6,25 @@ namespace FruitTree
     /// <summary>
     /// The "magic" look, all switched by one value: warm light and golden
     /// leaf edges on the trees (VertexLit), a soft dreamy sky with a sun glow
-    /// (SoftSky), light rays through the crown, motes drifting in the sun,
-    /// softer-skinned fruit and a few sparks for every picked fruit. Kept
-    /// quiet on purpose: a few soft lights, not a screen full of glints. On by default
+    /// (SoftSky), light rays through the crown, motes drifting in the sun and
+    /// softer-skinned fruit. An enchanting garden, not spells: nothing sparkles
+    /// when a fruit is picked, and it is kept quiet on purpose, a few soft
+    /// lights rather than a screen full of glints. On by default
     /// with GRAPHICS: HIGH; LOW keeps the plain look for slower phones.
     /// With it off nothing in the scene changes.
     /// </summary>
     public sealed class MagicAtmosphere : MonoBehaviour
     {
         public const string PrefKey = "FruitTree.MagicLook";
-        public const int ShaftCount = 5, MoteCount = 36, SparksPerPick = 14;
-        public const float FadeSeconds = 1.5f, SparkSeconds = 1.3f, MoteFollowSeconds = 2.5f;
+        public const int ShaftCount = 5, MoteCount = 36;
+        public const float FadeSeconds = 1.5f, MoteFollowSeconds = 2.5f;
         private static readonly Color DayLeak = new Color(1f, .86f, .6f, 1f);
         private static readonly Color NightLeak = new Color(.55f, .65f, 1f, 1f);
         private static readonly Color Vignette = new Color(.12f, .09f, .05f, 1f);
         private static readonly int MagicId = Shader.PropertyToID("_MagicLook");
         private static readonly int SunDirId = Shader.PropertyToID("_MagicSunDir");
         private static readonly Color ShaftColor = new Color(1f, .9f, .68f, 1f);
-        private static readonly Color MoteColor = new Color(1f, .93f, .72f, .9f);
-        private static readonly Color SparkColor = new Color(1f, .86f, .46f, 1f);
+        private static readonly Color MoteColor = new Color(1f, .97f, .88f, .55f);
         private static readonly Color WarmSun = new Color(1.08f, .98f, .86f, 1f);
         private static readonly Color JuicyFruit = new Color(1.05f, 1.03f, 1f, 1f);
         private static int setting = -1;
@@ -73,7 +73,6 @@ namespace FruitTree
         private Transform leak, vignette;
         private Mesh leakMesh, vignetteMesh;
 
-        private readonly List<Burst> bursts = new List<Burst>();
         private Material glowSource;
 
         private readonly Dictionary<Material, (Color color, float gloss)> fruitSkins =
@@ -88,17 +87,6 @@ namespace FruitTree
             public Material Material;
             public Vector3 Axis, LocalAxis, LocalThrough;
             public float Phase, Above;
-        }
-
-        private sealed class Burst
-        {
-            public Mesh Mesh;
-            public Material Material;
-            public MeshRenderer Renderer;
-            public Vector3 Origin;
-            public Vector3[] Velocity = new Vector3[SparksPerPick];
-            public Vector3[] Vertices = new Vector3[SparksPerPick * 4];
-            public float Age = -1f;
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -127,17 +115,14 @@ namespace FruitTree
                 tree = orchard.tree;
                 orchard.TreeDisplayed += Place;
             }
-            if (tree != null) tree.FruitPicked += OnPicked;
             Place();
         }
 
         private void OnDestroy()
         {
             if (orchard != null) orchard.TreeDisplayed -= Place;
-            if (tree != null) tree.FruitPicked -= OnPicked;
             Shader.SetGlobalFloat(MagicId, 0f);
             foreach (Shaft shaft in shafts) Discard(shaft.Material);
-            foreach (Burst burst in bursts) { Discard(burst.Material); Discard(burst.Mesh); }
             Discard(shaftMesh);
             Discard(moteMesh);
             Discard(moteMaterial);
@@ -204,7 +189,8 @@ namespace FruitTree
             if (moteMaterial != null)
             {
                 float rain = weather != null ? weather.RainAmount : 0f;
-                float motes = Level * daylight * (1f - rain);
+                // At most about two thirds of the specks show, and fainter.
+                float motes = Level * daylight * (1f - rain) * .65f;
                 moteMaterial.SetFloat("_Intensity", motes);
                 moteRenderer.enabled = motes > .005f;
             }
@@ -218,7 +204,6 @@ namespace FruitTree
                 leak.gameObject.SetActive(Level > .005f);
                 vignette.gameObject.SetActive(Level > .005f);
             }
-            UpdateBursts(Time.unscaledDeltaTime);
             if (!Mathf.Approximately(fruitLevel, Level)) ApplyFruit();
         }
 
@@ -494,13 +479,15 @@ namespace FruitTree
             {
                 moteMaterial = new Material(glowSource) { name = "Runtime Motes" };
                 moteMaterial.SetColor("_Color", MoteColor);
-                // Few, small and steady: soft dust in the light, not twinkling glints.
-                moteMaterial.SetVector("_Size", new Vector4(.075f, .075f, 0f, 0f));
-                moteMaterial.SetFloat("_Drift", .6f);
-                moteMaterial.SetFloat("_Speed", .5f);
+                // Pollen and dust catching the sun: tiny pale specks with no halo,
+                // drifting slowly. Glowing orbs read as fairy dust or fireflies at
+                // noon; the garden should feel enchanting, not cast a spell.
+                moteMaterial.SetVector("_Size", new Vector4(.045f, .045f, 0f, 0f));
+                moteMaterial.SetFloat("_Drift", .5f);
+                moteMaterial.SetFloat("_Speed", .35f);
                 moteMaterial.SetFloat("_Blink", 0f);
-                moteMaterial.SetFloat("_Core", .6f);
-                moteMaterial.SetFloat("_Halo", 9f);
+                moteMaterial.SetFloat("_Core", 1f);
+                moteMaterial.SetFloat("_Halo", 40f);
                 var go = new GameObject("Sun Motes", typeof(MeshFilter), typeof(MeshRenderer));
                 go.transform.SetParent(transform, false);
                 moteRenderer = go.GetComponent<MeshRenderer>();
@@ -524,105 +511,6 @@ namespace FruitTree
             moteMesh = DayCycle.BuildGlowMesh(homes, 7411);
             moteRenderer.transform.position = origin;
             moteRenderer.GetComponent<MeshFilter>().sharedMesh = moteMesh;
-        }
-
-        private void OnPicked(Apple fruit)
-        {
-            if (fruit == null || Level < .05f) return;
-            Sparkle(fruit.transform.position);
-        }
-
-        /// <summary>A handful of golden sparks rises from where a fruit was picked.</summary>
-        public void Sparkle(Vector3 at)
-        {
-            if (glowSource == null) return;
-            Burst burst = null;
-            foreach (Burst candidate in bursts)
-                if (candidate.Age < 0f) { burst = candidate; break; }
-            if (burst == null)
-            {
-                if (bursts.Count >= 4)
-                {
-                    burst = bursts[0];
-                    foreach (Burst candidate in bursts) if (candidate.Age > burst.Age) burst = candidate;
-                }
-                else burst = NewBurst();
-            }
-            burst.Origin = at;
-            for (int i = 0; i < SparksPerPick; i++)
-            {
-                float angle = (float)random.NextDouble() * Mathf.PI * 2f;
-                float out_ = Mathf.Lerp(.12f, .38f, (float)random.NextDouble());
-                burst.Velocity[i] = new Vector3(Mathf.Cos(angle) * out_,
-                    Mathf.Lerp(.35f, .8f, (float)random.NextDouble()), Mathf.Sin(angle) * out_);
-            }
-            burst.Age = 0f;
-            burst.Renderer.enabled = true;
-            MoveSparks(burst);
-        }
-
-        private Burst NewBurst()
-        {
-            var burst = new Burst();
-            var homes = new Vector3[SparksPerPick];
-            burst.Mesh = DayCycle.BuildGlowMesh(homes, 9001 + bursts.Count);
-            burst.Mesh.MarkDynamic();
-            burst.Material = new Material(glowSource) { name = "Runtime Sparks" };
-            burst.Material.SetColor("_Color", SparkColor);
-            burst.Material.SetVector("_Size", new Vector4(.12f, .12f, 0f, 0f));
-            burst.Material.SetFloat("_Drift", .04f);
-            burst.Material.SetFloat("_Speed", 2f);
-            burst.Material.SetFloat("_Blink", .55f);
-            burst.Material.SetFloat("_Core", 1f);
-            burst.Material.SetFloat("_Halo", 6f);
-            var go = new GameObject("Pick Sparks", typeof(MeshFilter), typeof(MeshRenderer));
-            go.transform.SetParent(transform, false);
-            go.GetComponent<MeshFilter>().sharedMesh = burst.Mesh;
-            burst.Renderer = go.GetComponent<MeshRenderer>();
-            burst.Renderer.sharedMaterial = burst.Material;
-            burst.Renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            burst.Renderer.receiveShadows = false;
-            burst.Renderer.enabled = false;
-            bursts.Add(burst);
-            return burst;
-        }
-
-        private void UpdateBursts(float delta)
-        {
-            foreach (Burst burst in bursts)
-            {
-                if (burst.Age < 0f) continue;
-                burst.Age += delta;
-                if (burst.Age >= SparkSeconds)
-                {
-                    burst.Age = -1f;
-                    burst.Renderer.enabled = false;
-                    continue;
-                }
-                MoveSparks(burst);
-            }
-        }
-
-        private static void MoveSparks(Burst burst)
-        {
-            float age = burst.Age;
-            // Sparks drift up and slow down as they fade.
-            float travel = age * (1f - .35f * age / SparkSeconds);
-            for (int i = 0; i < SparksPerPick; i++)
-            {
-                Vector3 at = burst.Origin + burst.Velocity[i] * travel;
-                for (int k = 0; k < 4; k++) burst.Vertices[i * 4 + k] = at;
-            }
-            burst.Mesh.vertices = burst.Vertices;
-            burst.Mesh.bounds = new Bounds(burst.Origin, Vector3.one * 4f);
-            burst.Material.SetFloat("_Intensity", SparkLevel(age));
-        }
-
-        /// <summary>A spark burst: bright at once, then fading out over its life.</summary>
-        public static float SparkLevel(float age)
-        {
-            if (age < 0f || age >= SparkSeconds) return 0f;
-            return 1f - Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((age - .15f) / (SparkSeconds - .15f)));
         }
 
         // Fruit a little brighter, with a softer, broader sheen: a sharp

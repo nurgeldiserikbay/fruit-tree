@@ -1,5 +1,11 @@
 # Fruit Tree development state
 
+## An enchanting garden, not spells (2026-12-29)
+
+- [x] The user found the golden glow on every picked fruit unnecessary, and explained that "magic" meant a garden that feels like a magical garden, not literal magic. The 14 golden sparks that rose from each picked fruit are gone (`MagicAtmosphere.Sparkle` and its pool removed). The tiny cream tap dots (`FruitPickPulse`, there from the start) stay as the tap's confirmation.
+- [x] By the same rule, the daytime motes looked like glowing orbs, fairy dust or fireflies at noon. They are now pollen and dust catching the sun: tiny pale specks with no halo, slower, about two thirds as many and fainter. The warm light, the light rays through the crown and the soft corners stay: they read as sunlight, not spells. Fireflies still come out at night.
+- [x] **Verified:** EditMode 243/243, PlayMode 16/16; play-mode shots with the look on and off (meadow at noon and at 17:00, park, lakeside in the morning, the foot of the tree).
+
 ## No band above the menus, no shadow sweeping past on a turn (2026-12-29)
 
 - [x] The user, on a Redmi Note 13 Pro, saw "a strange band at the top" of the home screen. Every menu lives inside the safe area, so its veil stopped below the camera cutout and left a bright strip above it (on the settings, collection, diary and seed-picker screens too, with veils up to 0.96). `SafeAreaFitter` now lays `CutoutTint` strips under every plain full-screen veil inside the safe area, also screens built while playing (found when the HUD's `hierarchyCount` changes). The strips cover only what the safe area leaves out, in the veil's own colour and fade; buttons and text stay in the safe area. Found in the scene: pause, parent options, tree collection, home, settings, how to play, privacy.
