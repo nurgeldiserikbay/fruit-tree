@@ -206,6 +206,15 @@ namespace FruitTree
         /// <summary>Separate stems from the ground: the pomegranate grows as a bush.</summary>
         public int PhotoStems => Id == "pomegranate" ? 3 : 1;
 
+        /// <summary>Leaders the trunk forks into: two for the upright pear and
+        /// plum, three for the open, spreading trees, none for the bush.</summary>
+        public int PhotoLeaders => Id == "pomegranate" ? 0 : Id == "pear" || Id == "plum" ? 2 : 3;
+
+        /// <summary>How far the leaders lean apart by the top of the crown.</summary>
+        public float PhotoLeaderSpread => Id == "pear" ? .35f : Id == "plum" ? .45f :
+            Id == "peach" ? .9f : Id == "cherry" ? .8f : Id == "apricot" ? .75f :
+            IsCitrus ? .55f : .7f;
+
         /// <summary>A short line about the tree for the tree list.</summary>
         public string Description
         {

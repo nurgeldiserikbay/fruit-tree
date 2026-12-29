@@ -51,13 +51,15 @@ namespace FruitTree
         /// Creates a continuous tapered tube along a limb or curved trunk.
         /// Shared rings and smooth normals eliminate hard cylinder joints.
         /// </summary>
-        public void BranchCurve(Vector3[] points, float[] radii, Color baseColor)
+        public void BranchCurve(Vector3[] points, float[] radii, Color baseColor,
+            bool smoothTwist = false)
         {
             if (points == null || radii == null || points.Length != radii.Length || points.Length < 2)
                 throw new System.ArgumentException("BranchCurve requires matching path and radius arrays.");
             const int sides = 8;
             int first = positions.Count;
             float distanceAlong = 0f;
+            Vector3 lastTangent = Vector3.zero, lastRight = Vector3.zero;
             for (int i = 0; i < points.Length; i++)
             {
                 Vector3 tangent = i == 0 ? points[1] - points[0] :
@@ -69,6 +71,14 @@ namespace FruitTree
                 Vector3 reference = Mathf.Abs(Vector3.Dot(tangent, Vector3.up)) > .93f ?
                     Vector3.forward : Vector3.up;
                 Vector3 right = Vector3.Cross(tangent, reference).normalized;
+                // A thick limb that turns from upright to leaning would flip its
+                // rings where the reference axis changes and pinch; carrying the
+                // previous ring's frame along the curve keeps the wood round.
+                if (smoothTwist && i > 0)
+                    right = Vector3.ProjectOnPlane(
+                        Quaternion.FromToRotation(lastTangent, tangent) * lastRight, tangent).normalized;
+                lastTangent = tangent;
+                lastRight = right;
                 Vector3 forward = Vector3.Cross(tangent, right).normalized;
                 if (i > 0) distanceAlong += Vector3.Distance(points[i], points[i - 1]);
                 float radius = Mathf.Max(.003f, radii[i]);

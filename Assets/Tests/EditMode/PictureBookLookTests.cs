@@ -187,6 +187,69 @@ namespace FruitTree.Tests
         }
 
         [Test]
+        public void GrownTrunkForksIntoMossyLeadersThatPartWays()
+        {
+            bool photoBark = Resources.Load<Texture2D>("TreeTextures/Bark") != null;
+            Vector3 At(Vector3[] path, float height)
+            {
+                for (int i = 1; i < path.Length; i++)
+                    if (height <= path[i].y)
+                        return Vector3.Lerp(path[i - 1], path[i], Mathf.InverseLerp(path[i - 1].y, path[i].y, height));
+                return path[path.Length - 1];
+            }
+            foreach (string id in new[] { "apple", "pear", "cherry", "peach", "orange",
+                         "apricot", "plum", "lemon", "mandarin", "pomegranate" })
+            {
+                var root = new GameObject("Forked " + id);
+                try
+                {
+                    var tree = root.AddComponent<TreeGenerator>();
+                    tree.SetAutomaticGeneration(false);
+                    tree.Configure(id, 30, 122);
+                    FruitSpeciesProfile profile = FruitSpeciesProfile.Get(id);
+                    Assert.AreEqual(30, tree.Apples.Count, id);
+                    Assert.AreEqual(profile.PhotoLeaders, tree.LeaderCount, id);
+                    if (tree.LeaderCount == 0) continue; // the bush grows from several stems
+                    float fork = tree.ForkHeight;
+                    Assert.That(fork, Is.InRange(.75f, 1.5f), id);
+                    Assert.Less(fork, profile.CrownHeightLow + profile.PhotoCrownBase, id + " forks below its limbs");
+                    for (int a = 0; a < tree.LeaderCount; a++)
+                    {
+                        Vector3 start = tree.LeaderPaths[a][0];
+                        Assert.Less(start.y, fork, id + ": each leader rises out of the trunk");
+                        Assert.Less(new Vector2(start.x, start.z).magnitude, .15f, id + ": from inside the trunk");
+                        for (int b = a + 1; b < tree.LeaderCount; b++)
+                        {
+                            Vector3 one = At(tree.LeaderPaths[a], fork + 1f), other = At(tree.LeaderPaths[b], fork + 1f);
+                            Assert.Greater(new Vector2(one.x - other.x, one.z - other.z).magnitude, .35f,
+                                id + ": a metre above the fork the leaders have parted");
+                        }
+                    }
+                    Mesh wood = root.transform.Find("Merged Wood").GetComponent<MeshFilter>().sharedMesh;
+                    Vector3[] points = wood.vertices;
+                    Vector3[] normals = wood.normals;
+                    Color[] colors = wood.colors;
+                    // Bare bark keeps the green-to-red balance of its tint; moss tips it green.
+                    float bareGreen = .92f * profile.PhotoBarkTint.g / (.96f * profile.PhotoBarkTint.r);
+                    int crotch = 0, mossyCrotch = 0;
+                    for (int i = 0; i < points.Length; i++)
+                    {
+                        Vector3 p = points[i];
+                        if (Mathf.Abs(p.y - fork) < .4f && normals[i].y > .1f && new Vector2(p.x, p.z).magnitude < .6f)
+                        {
+                            crotch++;
+                            if (colors[i].g > colors[i].r * bareGreen * 1.1f) mossyCrotch++;
+                        }
+                    }
+                    Assert.Greater(crotch, 8, id + ": the crotch has upper faces");
+                    if (photoBark)
+                        Assert.Greater(mossyCrotch, crotch / 3, id + ": moss gathers in the fork");
+                }
+                finally { Object.DestroyImmediate(root); }
+            }
+        }
+
+        [Test]
         public void MagicLookFollowsGraphicsQuality()
         {
             bool wasHigh = GraphicsQuality.High;

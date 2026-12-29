@@ -1,5 +1,15 @@
 # Fruit Tree development state
 
+## A forked, mossy trunk (2026-12-29)
+
+- [x] As in the orchard concept, the grown trunk now forks low into leaders instead of running up the middle as one pole (`TreeGenerator.Generate`):
+  - **The fork:** the trunk divides 0.75–1.5 m up, below the lowest limbs. Pear and plum fork into two leaders, the other trees into three (`FruitSpeciesProfile.PhotoLeaders`, `PhotoLeaderSpread`). The strongest leader bends away and climbs back through the middle to carry the top of the crown. The others lean out (widest in the vase-shaped peach and cherry) and fade into the middle of the crown. The pomegranate stays a many-stemmed bush.
+  - **The crown keeps its shape:** above the fork every limb grows from the leader on its side, then bends to end where it always did. The crown outline, its fullness and the fruit seen from the game view stay as before. The fork is shaped from the seed with plain maths, never the seeded random, so every fruit keeps its draws and saved picks stay on the same fruit.
+  - **Smooth wood:** the trunk and leaders are smooth curves with more rings (`Smooth`). Thick limbs no longer pinch where they turn from upright to leaning (`ProceduralMesh.BranchCurve` can carry each ring's frame along the curve; older calls are unchanged).
+  - **Moss:** moss gathers in the crotch and on the upper sides of the leaders. It is a livelier green, and denser round the foot and in the fork than along the limbs (`GrowMoss`). It is still baked into the wood's vertex colours, so it costs no texture.
+- [x] **Verified:** EditMode 253/253. One new test: every grown tree but the pomegranate forks below its limbs into leaders that start inside the trunk and have parted a metre up, keeps its 30 fruit, and has moss in the fork. The wood budget test still passes. PlayMode 16/16. Editor shots before and after: the trunk up close at noon and 19:00, the whole tree, and the game view. New tree thumbnails.
+- [ ] On the phone: the fork and moss read well from the game camera, and turning stays smooth.
+
 ## Closer to the orchard concept: leaves, moods, meadow, weather (2026-12-29)
 
 - [x] The user sent an orchard concept (a glossy apple tree, meadow flowers, an orchard behind, and the same tree at sunrise, in mist, on a sunny day and at night) and asked whether the game could look like that on a phone, with each fruit's own tree and weather that suits each landscape. What changed:

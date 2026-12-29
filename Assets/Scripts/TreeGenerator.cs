@@ -124,9 +124,23 @@ namespace FruitTree
             HarvestChanged?.Invoke(HarvestedCount, appleCount);
         }
 
+        private readonly List<Vector3[]> leaderPaths = new List<Vector3[]>();
+
+        /// <summary>Centre lines of the leaders the grown trunk forks into;
+        /// none for a single trunk or a sapling.</summary>
+        public IReadOnlyList<Vector3[]> LeaderPaths => leaderPaths;
+
+        /// <summary>Leaders the grown trunk forks into; 0 for a single trunk or a sapling.</summary>
+        public int LeaderCount => leaderPaths.Count;
+
+        /// <summary>Height of the fork in the grown trunk; 0 when it does not fork.</summary>
+        public float ForkHeight { get; private set; }
+
         /// <summary>Removes every part of the current tree, leaving an empty spot.</summary>
         public void ClearTree()
         {
+            leaderPaths.Clear();
+            ForkHeight = 0f;
             CancelRebloom();
             for (int i = transform.childCount - 1; i >= 0; i--)
             {
@@ -209,12 +223,78 @@ namespace FruitTree
             // artificial radial symmetry of the first prototype.
             const float goldenRootAngle = 2.39996323f;
             Vector3 trunkBase = Vector3.zero;
-            Vector3 trunkLow = new Vector3(.055f, profile.TrunkHeight * .30f, -.025f);
-            Vector3 trunkMid = new Vector3(-.04f, profile.TrunkHeight * .63f, .06f);
-            Vector3 trunkTop = new Vector3(.04f, profile.TrunkHeight, -.025f);
-            wood.BranchCurve(
-                new[] { trunkBase, trunkLow, trunkMid, trunkTop },
-                new[] { .40f, .29f, .19f, .035f }, brown);
+            // An orchard tree forks low into two or three leaders that carry the
+            // crown, instead of one pole up the middle. The fork is shaped from
+            // the seed with plain maths, never the seeded random, so every fruit
+            // keeps its draws and saved picks stay on the same fruit.
+            int leaderCount = texturedLeaves ? profile.PhotoLeaders : 0;
+            float forkHeight = Mathf.Clamp(profile.CrownHeightLow + profile.PhotoCrownBase - .35f, .75f, 1.5f);
+            var leaders = new Vector3[leaderCount][];
+            var leaderDirections = new Vector3[leaderCount];
+            ForkHeight = leaderCount > 0 ? forkHeight : 0f;
+            if (leaderCount > 0)
+            {
+                // The trunk narrows to a point hidden inside the leaders.
+                // Several rings along the thick wood let the moss lie in patches.
+                Smooth(new[] { trunkBase,
+                        new Vector3(.04f, forkHeight * .45f, -.02f),
+                        new Vector3(.01f, forkHeight, .015f),
+                        new Vector3(0f, forkHeight + .32f, 0f) },
+                    new[] { .40f, .31f, .26f, .04f }, 3, out Vector3[] trunkPath, out float[] trunkRadii);
+                wood.BranchCurve(trunkPath, trunkRadii, brown, true);
+                float turn = Mathf.Repeat(seed * goldenRootAngle, Mathf.PI * 2f);
+                float thick = leaderCount == 2 ? 1.12f : 1f;
+                float crownTopLeader = profile.TrunkHeight * .9f;
+                for (int k = 0; k < leaderCount; k++)
+                {
+                    float a = turn + k * Mathf.PI * 2f / leaderCount + .35f * Mathf.Sin(seed * .7f + k * 2.1f);
+                    Vector3 lean = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+                    Vector3 side = new Vector3(-lean.z, 0f, lean.x);
+                    float sway = .09f * Mathf.Sin(seed * .9f + k * 1.9f);
+                    leaderDirections[k] = lean;
+                    if (k == 0)
+                    {
+                        // The strongest leader bends away at the fork and climbs
+                        // back up through the middle to carry the top of the crown.
+                        float rise = crownTopLeader - forkHeight;
+                        leaders[k] = new[] {
+                            lean * .05f + Vector3.up * (forkHeight - .3f),
+                            lean * .2f + Vector3.up * (forkHeight + .22f),
+                            lean * .3f + side * sway + Vector3.up * (forkHeight + rise * .36f),
+                            lean * .27f + side * (sway * 1.4f) + Vector3.up * (forkHeight + rise * .68f),
+                            lean * .2f + side * sway + Vector3.up * crownTopLeader };
+                        Smooth(leaders[k], new[] { .21f * thick, .18f * thick, .13f * thick, .08f * thick, .028f },
+                            3, out leaders[k], out float[] radii);
+                        wood.BranchCurve(leaders[k], radii, brown, true);
+                    }
+                    else
+                    {
+                        // The others lean out and fade into the middle of the crown.
+                        float spread = profile.PhotoLeaderSpread * (1f + .18f * Mathf.Sin(seed * 1.3f + k * 2.7f));
+                        float top = forkHeight + (crownTopLeader - forkHeight) * .55f;
+                        float rise = top - forkHeight;
+                        leaders[k] = new[] {
+                            lean * .05f + Vector3.up * (forkHeight - .3f),
+                            lean * .26f + Vector3.up * (forkHeight + .2f),
+                            lean * (.26f + spread * .55f) + side * sway + Vector3.up * (forkHeight + rise * .4f),
+                            lean * (.26f + spread * .85f) + side * (sway * 1.4f) + Vector3.up * (forkHeight + rise * .75f),
+                            lean * (.26f + spread) + side * sway + Vector3.up * top };
+                        Smooth(leaders[k], new[] { .17f * thick, .15f * thick, .11f * thick, .065f * thick, .022f },
+                            3, out leaders[k], out float[] radii);
+                        wood.BranchCurve(leaders[k], radii, brown, true);
+                    }
+                }
+                leaderPaths.AddRange(leaders);
+            }
+            else
+            {
+                Vector3 trunkLow = new Vector3(.055f, profile.TrunkHeight * .30f, -.025f);
+                Vector3 trunkMid = new Vector3(-.04f, profile.TrunkHeight * .63f, .06f);
+                Vector3 trunkTop = new Vector3(.04f, profile.TrunkHeight, -.025f);
+                wood.BranchCurve(
+                    new[] { trunkBase, trunkLow, trunkMid, trunkTop },
+                    new[] { .40f, .29f, .19f, .035f }, brown);
+            }
             // A bush-like species sends up extra stems that lean out into the crown.
             for (int stem = 1; stem < profile.PhotoStems && texturedLeaves; stem++)
             {
@@ -291,11 +371,25 @@ namespace FruitTree
                 float limbRise = photoTree ? Mathf.Lerp(profile.PhotoLowRise, profile.PhotoLimbRise, elevation * elevation) :
                     profile.BranchRise;
                 Vector3 origin = new Vector3(Between(-.065f,.065f), height, Between(-.065f,.065f));
+                // Above the fork a limb grows from a leader on its side that
+                // still reaches its height, and bends to end just where it
+                // always has, so the crown keeps its full outline.
+                Vector3 toLeader = Vector3.zero;
+                if (leaderCount > 0 && height > forkHeight)
+                {
+                    int best = 0;
+                    for (int k = 1; k < leaderCount; k++)
+                        if (leaders[k][leaders[k].Length - 1].y >= height &&
+                            Vector3.Dot(leaderDirections[k], radial) > Vector3.Dot(leaderDirections[best], radial))
+                            best = k;
+                    Vector3 onLeader = LeaderPoint(leaders[best], height);
+                    toLeader = onLeader + new Vector3(origin.x * .3f, 0f, origin.z * .3f) - origin;
+                }
 
                 int limbSections = photoTree ? 7 : 3;
                 var limbPoints = new Vector3[limbSections + 1];
                 var limbRadii = new float[limbSections + 1];
-                limbPoints[0] = origin;
+                limbPoints[0] = origin + toLeader;
                 float baseRadius = Mathf.Lerp(.14f, .095f, elevation) * (photoTree ? .62f : 1f);
                 limbRadii[0] = baseRadius;
                 float bend = photoTree ? Between(-.55f, .55f) : Between(-.16f, .16f);
@@ -313,7 +407,7 @@ namespace FruitTree
                         (photoTree ? LimbCurve(fraction) :
                             sideways * (Mathf.Sin(fraction * Mathf.PI) * bend)) +
                         Vector3.up * (.12f * fraction +
-                            limbRise * fraction * fraction);
+                            limbRise * fraction * fraction) + toLeader * (1f - fraction);
                     limbRadii[section] = Mathf.Lerp(baseRadius, photoTree ? .016f : .022f, fraction);
                 }
                 wood.BranchCurve(limbPoints, limbRadii, branchColor);
@@ -327,7 +421,7 @@ namespace FruitTree
                     float sideSign = twigIndex % 2 == 0 ? 1f : -1f;
                     Vector3 start = origin + radial * (length * fraction) + LimbCurve(fraction) +
                         Vector3.up * (.12f * fraction +
-                            limbRise * fraction * fraction);
+                            limbRise * fraction * fraction) + toLeader * (1f - fraction);
                     Vector3 twigDirection = (radial * .65f +
                         sideways * sideSign * Between(.28f, .7f) +
                         Vector3.up * (Between(.18f,.58f) *
@@ -474,7 +568,7 @@ namespace FruitTree
                     profile, appleMesh, wood, branchColor);
             }
             Mesh woodMesh = Track(wood.Build("Wood"));
-            if (photoBark) GrowMoss(woodMesh);
+            if (photoBark) GrowMoss(woodMesh, ForkHeight);
             MakeMeshObject("Merged Wood", woodMesh, CreateBarkMaterial());
             MakeMeshObject("Merged Leaves", Track(foliage.Build("Leaves")), CreateLeafMaterial(leafArt));
             Color fruitColor = photoTree ? profile.FruitColor * profile.PhotoFruitTint :
@@ -766,9 +860,9 @@ namespace FruitTree
 
         // Soft moss on the upper side of the limbs and round the foot of the
         // trunk, baked once into the wood's vertex colours: no texture or cost.
-        private static readonly Color Moss = new Color(.74f, 1.22f, .44f);
+        private static readonly Color Moss = new Color(.6f, 1.36f, .34f);
 
-        private static void GrowMoss(Mesh mesh)
+        private static void GrowMoss(Mesh mesh, float crotch)
         {
             Vector3[] points = mesh.vertices;
             Vector3[] normals = mesh.normals;
@@ -782,9 +876,17 @@ namespace FruitTree
                 // Round the foot of the trunk moss grows all round, thickest on the shady side.
                 float shady = Mathf.Lerp(.55f, 1f, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.35f, -.75f,
                     normals[i].x * .55f - normals[i].z * .83f)));
+                // The fork holds the damp: moss gathers in the crotch and on
+                // the upper sides of the leaders as they leave it.
+                float fork = crotch <= 0f ? 0f :
+                    (1f - Mathf.SmoothStep(0f, 1f, Mathf.Abs(p.y - crotch - .1f) / .75f)) *
+                    Mathf.InverseLerp(-.25f, .45f, normals[i].y);
                 float patch = Mathf.PerlinNoise(p.x * 3.3f + 5.3f, p.y * 2.4f + p.z * 3.1f + 1.7f);
-                float amount = Mathf.Clamp01(onTop * .9f + low * shady) *
-                    Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.3f, .52f, patch)) * .9f;
+                float thick = Mathf.Clamp01(low + fork);
+                float amount = Mathf.Clamp01(onTop * .9f + low * shady + fork) *
+                    Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.3f - thick * .08f, .52f - thick * .08f, patch)) *
+                    // Thick round the foot and in the fork, a lighter film along the limbs.
+                    Mathf.Lerp(.9f, 1f, thick);
                 Color c = colors[i];
                 colors[i] = Color.Lerp(c, new Color(c.r * Moss.r, c.g * Moss.g, c.b * Moss.b, c.a), amount);
             }
@@ -844,5 +946,38 @@ namespace FruitTree
         }
 
         private float Between(float min, float max) => min + (float)random.NextDouble() * (max - min);
+
+        // A smooth curve through the points with `steps` sections between each
+        // pair, so the moss and light can vary along the thick wood.
+        private static void Smooth(Vector3[] points, float[] radii, int steps,
+            out Vector3[] path, out float[] widths)
+        {
+            int count = (points.Length - 1) * steps + 1;
+            var curve = new Vector3[count];
+            var curveWidths = new float[count];
+            for (int i = 0; i < count; i++)
+            {
+                int span = Mathf.Min(i / steps, points.Length - 2);
+                float t = (i - span * steps) / (float)steps;
+                Vector3 p0 = points[Mathf.Max(span - 1, 0)], p1 = points[span];
+                Vector3 p2 = points[span + 1], p3 = points[Mathf.Min(span + 2, points.Length - 1)];
+                curve[i] = .5f * (2f * p1 + (p2 - p0) * t + (2f * p0 - 5f * p1 + 4f * p2 - p3) * (t * t) +
+                    (3f * p1 - p0 - 3f * p2 + p3) * (t * t * t));
+                curveWidths[i] = Mathf.Lerp(radii[span], radii[span + 1], t);
+            }
+            path = curve;
+            widths = curveWidths;
+        }
+
+        // The point on a leader's centre line at a given height.
+        private static Vector3 LeaderPoint(Vector3[] path, float height)
+        {
+            if (height <= path[0].y) return path[0];
+            for (int i = 1; i < path.Length; i++)
+                if (height <= path[i].y)
+                    return Vector3.Lerp(path[i - 1], path[i],
+                        Mathf.InverseLerp(path[i - 1].y, path[i].y, height));
+            return path[path.Length - 1];
+        }
     }
 }
