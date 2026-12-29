@@ -16,20 +16,28 @@ namespace FruitTree
         private const float FullScale = 1f / Default;
         public static event Action Changed;
 
-        private static string Key(AudioChannel channel) => "FruitTree.Volume." + channel;
+        // Every looping sound asks for its level each frame. Reading PlayerPrefs
+        // goes through JNI on Android and building the key made garbage every
+        // frame, so the levels are read once and kept here.
+        private static readonly string[] Keys =
+            { "FruitTree.Volume.Music", "FruitTree.Volume.Nature", "FruitTree.Volume.Effects" };
+        private static readonly float[] Levels = { -1f, -1f, -1f };
 
         public static float Get(AudioChannel channel)
         {
-            return Mathf.Clamp01(PlayerPrefs.GetFloat(Key(channel), Default));
+            int index = (int)channel;
+            if (Levels[index] < 0f) Levels[index] = Mathf.Clamp01(PlayerPrefs.GetFloat(Keys[index], Default));
+            return Levels[index];
         }
 
         public static void Set(AudioChannel channel, float level)
         {
             level = Mathf.Clamp01(level);
             if (Mathf.Approximately(level, Get(channel))) return;
+            Levels[(int)channel] = level;
             // No PlayerPrefs.Save() here: a slider drag calls this every frame.
             // The sound window saves once when it closes; Unity also saves on quit.
-            PlayerPrefs.SetFloat(Key(channel), level);
+            PlayerPrefs.SetFloat(Keys[(int)channel], level);
             Changed?.Invoke();
         }
 

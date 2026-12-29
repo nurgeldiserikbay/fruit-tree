@@ -1,5 +1,14 @@
 # Fruit Tree development state
 
+## Smoother on phones (2026-12-29)
+
+- [x] The user said the game stutters. The game drew every frame at the Redmi's full 1220x2712 (3.3 million pixels of leaves). On phones the 3D view is now drawn with its short side at 960 px on GRAPHICS: HIGH and 720 px on LOW or on phones with little memory, and the phone's display scaler stretches it (`MobilePerformanceBudget.RenderSize`, applied again when GRAPHICS changes). That is 38% fewer pixels on HIGH and 65% fewer on LOW.
+- [x] No real-time shadow map on phones. The leaves, wood and ground use a shader that never reads it, so the whole crown was drawn a second time every frame only to darken a few fruit. The painted crown shadow on the grass stays.
+- [x] The painted sky is drawn after the tree and the ground instead of before them, as Unity draws its own skybox. Its clouds and hills are now worked out only where the sky really shows, not over the whole screen and then painted over.
+- [x] The sound levels were read from saved settings (a slow call on Android) by four scripts every frame. They are now read once and kept.
+- [x] **Verified:** EditMode 245/245 (2 new: the view is drawn smaller on dense screens but never enlarged; the sky's draw order is after the tree and before glass and water); PlayMode 16/16; play-mode shots show the sky still behind the crown.
+- [ ] On the phone: smoother turning and picking, menus still sharp enough.
+
 ## An enchanting garden, not spells (2026-12-29)
 
 - [x] The user found the golden glow on every picked fruit unnecessary, and explained that "magic" meant a garden that feels like a magical garden, not literal magic. The 14 golden sparks that rose from each picked fruit are gone (`MagicAtmosphere.Sparkle` and its pool removed). The tiny cream tap dots (`FruitPickPulse`, there from the start) stay as the tap's confirmation.

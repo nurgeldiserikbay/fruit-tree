@@ -37,7 +37,12 @@ Shader "FruitTree/SoftSky"
     }
     SubShader
     {
-        Tags { "Queue"="Background" "RenderType"="Opaque" }
+        // Drawn after every opaque object, like Unity's own skybox: the sky sits
+        // on the far plane, so the depth test skips every pixel the tree and
+        // the ground already cover, and the painted clouds and hills are only
+        // worked out where the sky really shows. Drawn first, it was shaded
+        // over the whole screen every frame and then painted over.
+        Tags { "Queue"="AlphaTest+51" "RenderType"="Opaque" }
         Cull Front ZWrite Off ZTest LEqual
         Pass
         {
