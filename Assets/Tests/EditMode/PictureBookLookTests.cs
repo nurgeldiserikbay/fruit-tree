@@ -223,5 +223,60 @@ namespace FruitTree.Tests
                 Object.DestroyImmediate(corner);
             }
         }
+
+        [Test]
+        public void ScreenLightRidesOnTheCameraSoATurnNeverSlidesIt()
+        {
+            var eye = new GameObject("Test Eye").AddComponent<Camera>();
+            eye.fieldOfView = 47f;
+            eye.nearClipPlane = .06f;
+            var magic = new GameObject("Test Magic").AddComponent<MagicAtmosphere>();
+            try
+            {
+                magic.FitScreenLight(eye);
+                Transform corners = eye.transform.Find("Soft Corners");
+                Transform light = eye.transform.Find("Light From Above");
+                Assert.IsNotNull(corners, "the soft corners hang on the camera");
+                Assert.IsNotNull(light, "the light from above hangs on the camera");
+
+                // The camera swings round the tree; nothing re-places the layers.
+                eye.transform.SetPositionAndRotation(new Vector3(4.2f, 2.9f, -3.1f), Quaternion.Euler(14f, -63f, 0f));
+                Vector3 wanted = eye.transform.position + eye.transform.forward * (eye.nearClipPlane + .05f);
+                foreach (Transform layer in new[] { corners, light })
+                {
+                    Assert.Less(Vector3.Distance(layer.position, wanted), 1e-4f, layer.name);
+                    Assert.Less(Quaternion.Angle(layer.rotation, eye.transform.rotation), .01f, layer.name);
+                }
+            }
+            finally
+            {
+                foreach (MeshRenderer layer in eye.GetComponentsInChildren<MeshRenderer>(true))
+                {
+                    Object.DestroyImmediate(layer.sharedMaterial);
+                    Object.DestroyImmediate(layer.GetComponent<MeshFilter>().sharedMesh);
+                }
+                Object.DestroyImmediate(magic.gameObject);
+                Object.DestroyImmediate(eye.gameObject);
+            }
+        }
+
+        [Test]
+        public void LightRaysDimWhileTheViewTurnsAndGlowBackOnceCaughtUp()
+        {
+            Assert.AreEqual(1f, MagicAtmosphere.RaysSettled(0f), 1e-5f);
+            Assert.AreEqual(1f, MagicAtmosphere.RaysSettled(-MagicAtmosphere.RaysSteadyDegrees), 1e-5f);
+            Assert.AreEqual(0f, MagicAtmosphere.RaysSettled(40f), 1e-5f, "a quick turn hides them");
+            Assert.AreEqual(0f, MagicAtmosphere.RaysSettled(-120f), 1e-5f);
+            float previous = 1f;
+            for (float behind = 0f; behind <= 40f; behind += 2f)
+            {
+                float settled = MagicAtmosphere.RaysSettled(behind);
+                Assert.LessOrEqual(settled, previous + 1e-5f, "they fade smoothly, never flicker");
+                previous = settled;
+            }
+            // The slow idle drift trails by rate × follow time, which must stay in the steady zone.
+            float driftLag = OrbitPickingCamera.DriftDegreesPerSecond * MagicAtmosphere.MoteFollowSeconds / 3f;
+            Assert.Less(driftLag, MagicAtmosphere.RaysSteadyDegrees, "the idle drift keeps the rays on");
+        }
     }
 }

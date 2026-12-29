@@ -67,6 +67,7 @@ namespace FruitTree
         private MeshRenderer moteRenderer;
         private Mesh moteMesh;
         private float moteYaw = float.NaN;
+        private float raysSettled = 1f;
 
         private Material leakMaterial, vignetteMaterial;
         private Transform leak, vignette;
@@ -144,6 +145,9 @@ namespace FruitTree
             Discard(vignetteMaterial);
             Discard(leakMesh);
             Discard(vignetteMesh);
+            // The screen layers ride on the camera, not under this object.
+            if (leak != null) Discard(leak.gameObject);
+            if (vignette != null) Discard(vignette.gameObject);
             if (Instance == this) Instance = null;
         }
 
@@ -192,7 +196,7 @@ namespace FruitTree
             {
                 Shaft shaft = shafts[i];
                 float breath = .7f + .3f * Mathf.Sin(time * .23f + shaft.Phase);
-                float strength = Level * sun * breath;
+                float strength = Level * sun * breath * raysSettled;
                 shaft.Material.SetFloat("_Intensity", strength);
                 shaft.Transform.gameObject.SetActive(strength > .005f);
             }
@@ -242,6 +246,7 @@ namespace FruitTree
             float target = Mathf.Atan2(toCamera.x, toCamera.z) * Mathf.Rad2Deg;
             moteYaw = float.IsNaN(moteYaw) ? target :
                 Mathf.LerpAngle(moteYaw, target, 1f - Mathf.Exp(-Time.unscaledDeltaTime / MoteFollowSeconds * 3f));
+            raysSettled = RaysSettled(Mathf.DeltaAngle(moteYaw, target));
             Quaternion turn = Quaternion.Euler(0f, moteYaw, 0f);
             if (moteRenderer != null) moteRenderer.transform.rotation = turn;
             foreach (Shaft shaft in shafts)
@@ -252,6 +257,17 @@ namespace FruitTree
             }
         }
 
+        /// <summary>
+        /// 1 while the rays are where the view wants them, 0 once they trail it far:
+        /// a quick turn dims them instead of sweeping them across the screen, and
+        /// they glow back softly when they have caught up. The slow idle drift
+        /// stays well inside the first few degrees.
+        /// </summary>
+        public static float RaysSettled(float degreesBehind) =>
+            1f - Mathf.SmoothStep(0f, 1f, (Mathf.Abs(degreesBehind) - RaysSteadyDegrees) / RaysFadeDegrees);
+
+        public const float RaysSteadyDegrees = 6f, RaysFadeDegrees = 22f;
+
         /// <summary>Stretches the screen light over this camera's view (previews call it for their own frame).</summary>
         public void FitScreenLight(Camera view)
         {
@@ -260,17 +276,27 @@ namespace FruitTree
             float distance = view.nearClipPlane + .05f;
             float height = 2f * distance * Mathf.Tan(view.fieldOfView * .5f * Mathf.Deg2Rad) * 1.04f;
             Vector3 size = new Vector3(height * view.aspect * 1.04f, height, 1f);
-            Vector3 at = view.transform.position + view.transform.forward * distance;
-            Quaternion facing = view.transform.rotation;
+            // The layers hang a hand's width in front of the lens, so placing them
+            // from the camera's last pose let a quick turn slide the soft corners
+            // across the screen like a passing shadow. Riding on the camera itself
+            // they move in the same frame as the view, whatever order scripts run in.
+            Transform eye = view.transform;
+            if (leak.parent != eye)
+            {
+                leak.SetParent(eye, false);
+                vignette.SetParent(eye, false);
+            }
+            var at = new Vector3(0f, 0f, distance);
             // Called every frame: no array, no garbage.
-            leak.SetPositionAndRotation(at, facing);
+            leak.SetLocalPositionAndRotation(at, Quaternion.identity);
             leak.localScale = size;
-            vignette.SetPositionAndRotation(at, facing);
+            vignette.SetLocalPositionAndRotation(at, Quaternion.identity);
             vignette.localScale = size;
         }
 
         private void BuildScreenLight()
         {
+            if (shaftSource == null) shaftSource = Resources.Load<Material>("MomentMaterial");
             if (shaftSource == null) return;
             leakMesh = BuildScreenMesh("Light From Above", (x, y) =>
             {

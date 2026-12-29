@@ -2,7 +2,8 @@
   "name": "FruitTree.Geometry.Tests",
   "rootNamespace": "FruitTree.Tests",
   "references": [
-    "FruitTree.Runtime"
+    "FruitTree.Runtime",
+    "Unity.ugui"
   ],
   "includePlatforms": [
     "Editor"
