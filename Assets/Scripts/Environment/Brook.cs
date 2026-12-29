@@ -5,7 +5,7 @@ namespace FruitTree
 {
     /// <summary>
     /// A shallow stream that bends past the tree, lined with stones and with
-    /// its own gentle water sound. Shown only in natural photo sceneries.
+    /// its own gentle water sound. Shown only in the natural sceneries.
     /// </summary>
     public sealed class Brook : MonoBehaviour
     {
@@ -72,18 +72,6 @@ namespace FruitTree
             bool visible = scenery.PhotoSceneActive && PhotoScene.HasBrook(theme);
             water.SetActive(visible);
             stones.SetActive(visible);
-            bool fade = scenery.CurrentPhotoScene.FadeGroundToPhoto;
-            waterMaterial.SetFloat("_GroundFade", fade ? 1f : 0f);
-            if (stoneMaterial.HasProperty("_GroundFade"))
-            {
-                // Same treatment as the ground: dissolve into the photo far away.
-                stoneMaterial.SetFloat("_GroundFade", fade ? 1f : 0f);
-                stoneMaterial.SetFloat("_SrcBlend", (float)(fade ?
-                    UnityEngine.Rendering.BlendMode.SrcAlpha : UnityEngine.Rendering.BlendMode.One));
-                stoneMaterial.SetFloat("_DstBlend", (float)(fade ?
-                    UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha : UnityEngine.Rendering.BlendMode.Zero));
-                stoneMaterial.renderQueue = fade ? 1960 : -1;
-            }
             if (visible && !sound.isPlaying)
             {
                 if (clip == null) clip = Track(CreateBrookSound());

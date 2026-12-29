@@ -15,17 +15,11 @@ namespace FruitTree
         public GroundGenerator ground;
         public Renderer skyRenderer;
         public Light sun;
-        [Tooltip("Optional 2:1 equirectangular textures in theme order. Empty entries use the procedural sky.")]
-        public Texture2D[] panoramas = new Texture2D[EnvironmentThemes.Count];
-        [Tooltip("Enable only with verified distant-horizon 360-degree panoramas. Off by default: ordinary photos produce giant nearby objects and clash with the 3D landscape.")]
-        public bool usePhotoPanoramas = false;
 
         private Material sceneryMaterial;
         private Material skyMaterial;
         private Mesh sceneryMesh;
         private readonly Mesh[] themeMeshes = new Mesh[EnvironmentThemes.Count];
-        private readonly Texture2D[] cachedPanoramas = new Texture2D[EnvironmentThemes.Count];
-        private readonly bool[] panoramaLookedUp = new bool[EnvironmentThemes.Count];
         public event Action<EnvironmentTheme> ThemeChanged;
         private MeshFilter sceneryFilter;
         private int treeIndex;
@@ -37,7 +31,7 @@ namespace FruitTree
         // This immutable value bundle changes only when a theme is selected.
         private struct Palette
         {
-            public Color ground, grass, horizon, zenith, sun, ambient;
+            public Color ground, grass, horizon, zenith, sun, ambient, mist;
             public float sunIntensity, hazeStrength;
 
             public static Palette FromTheme(EnvironmentTheme theme)
@@ -48,6 +42,7 @@ namespace FruitTree
                     ground = EnvironmentThemes.GroundTint(theme),
                     grass = EnvironmentThemes.GrassTint(theme),
                     horizon = horizon,
+                    mist = PaintedBackdrop.For(theme).Mist,
                     zenith = EnvironmentThemes.Zenith(theme),
                     sun = EnvironmentThemes.Sun(theme),
                     ambient = Color.Lerp(horizon, Color.white, .14f),
@@ -65,6 +60,7 @@ namespace FruitTree
                     ground = Color.Lerp(from.ground, to.ground, t),
                     grass = Color.Lerp(from.grass, to.grass, t),
                     horizon = Color.Lerp(from.horizon, to.horizon, t),
+                    mist = Color.Lerp(from.mist, to.mist, t),
                     zenith = Color.Lerp(from.zenith, to.zenith, t),
                     sun = Color.Lerp(from.sun, to.sun, t),
                     ambient = Color.Lerp(from.ambient, to.ambient, t),
@@ -86,10 +82,6 @@ namespace FruitTree
             {
                 skyMaterial = new Material(skyRenderer.sharedMaterial) { name = "Runtime Theme Sky" };
                 skyRenderer.sharedMaterial = skyMaterial;
-                if (skyMaterial.HasProperty("_PanoramaHorizonHeight"))
-                    defaultPanoramaHorizon = skyMaterial.GetFloat("_PanoramaHorizonHeight");
-                if (skyMaterial.HasProperty("_PanoramaGroundFade"))
-                    defaultPanoramaGroundFade = skyMaterial.GetFloat("_PanoramaGroundFade");
             }
             Shader shader = Shader.Find("FruitTree/VertexLit") ?? Shader.Find("Standard");
             sceneryMaterial = new Material(shader) { name = "Merged Background Landmarks" };
@@ -195,17 +187,23 @@ namespace FruitTree
                 sun.color = palette.sun;
                 sun.intensity = palette.sunIntensity * (weatherSun * daySun + weatherFlash * 1.2f);
             }
-            // Photo themes: distance dissolves into a colour taken from the photo.
-            Color fog = (photoSceneActive ? photoScene.Fog : palette.horizon) * light;
+            // The distance dissolves into the painted backdrop's mist.
+            Color fog = palette.mist * light;
             RenderSettings.fogColor = VeiledFog(fog, light, weatherVeil);
             // Mist and rain hide the far distance of the sky as well.
             if (skyMaterial != null && skyMaterial.HasProperty("_WeatherVeil"))
                 skyMaterial.SetFloat("_WeatherVeil", weatherVeil);
+            // Duller weather brings more, greyer clouds.
+            if (skyMaterial != null && skyMaterial.HasProperty("_Overcast"))
+                skyMaterial.SetFloat("_Overcast", Overcast(weatherSun));
             ApplyFogRange();
             Color ambient = palette.ambient * light;
             ambient.a = palette.ambient.a;
             RenderSettings.ambientLight = ambient;
         }
+
+        /// <summary>How overcast the painted sky is for the weather's sunlight: 0 clear, 1 rain and storm.</summary>
+        public static float Overcast(float weatherSun) => Mathf.Clamp01((1.15f - weatherSun) / .75f);
 
         public void UseForTree(int index)
         {
@@ -242,7 +240,7 @@ namespace FruitTree
                 throw new ArgumentOutOfRangeException(nameof(theme));
             if (sceneryMesh != null && CurrentTheme == theme) return;
             CurrentTheme = theme;
-            ApplyPanorama(theme);
+            ApplyBackdrop(theme);
             if (paletteTransition != null)
             {
                 StopCoroutine(paletteTransition);
@@ -252,7 +250,7 @@ namespace FruitTree
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
             // Ground mesh ends at 35m along its nearest edges. Full fog must
-            // take effect before that edge or the panorama shows a sharp,
+            // take effect before that edge or the sky shows a sharp,
             // horizontal green cut-off on portrait devices.
             RenderSettings.fogStartDistance = 16f;
             RenderSettings.fogEndDistance = 33f;
@@ -300,120 +298,20 @@ namespace FruitTree
             return Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(progress));
         }
 
-        public static bool IsValidPanorama(Texture2D texture)
+        /// <summary>The theme's painted sky and its textured ground.</summary>
+        private void ApplyBackdrop(EnvironmentTheme theme)
         {
-            return texture != null && texture.height > 0 &&
-                texture.width == texture.height * 2;
+            backdrop = PaintedBackdrop.For(theme);
+            backdrop.ApplyTo(skyMaterial);
+            ApplyPhotoScene(theme);
         }
 
-        // A 2:1 image is not necessarily a seamless 360-degree panorama.
-        // Reject visibly discontinuous seams when CPU pixels are available.
-        // Non-readable compressed Android textures cannot be inspected here.
-        public static bool HasAcceptablePanoramaSeam(Texture2D texture)
-        {
-            if (!IsValidPanorama(texture)) return false;
-            if (!texture.isReadable) return true;
-            float difference = 0f;
-            const int samples = 16;
-            for (int i = 0; i < samples; i++)
-            {
-                int y = Mathf.Min(texture.height - 1,
-                    Mathf.FloorToInt((i + .5f) * texture.height / samples));
-                // Sample the actual edge texels: bilinear sampling at U=1
-                // can wrap back to U=0 when the texture uses Repeat.
-                Color left = texture.GetPixel(0, y);
-                Color right = texture.GetPixel(texture.width - 1, y);
-                difference += (Mathf.Abs(left.r - right.r) +
-                    Mathf.Abs(left.g - right.g) +
-                    Mathf.Abs(left.b - right.b)) / 3f;
-            }
-            return difference / samples < .12f;
-        }
-
-        private void ApplyPanorama(EnvironmentTheme theme)
-        {
-            if (skyMaterial == null || !skyMaterial.HasProperty("_PanoramaBlend"))
-                return;
-            // A deliberately imported Meadow.png acts as an opt-in preview,
-            // even for scenes serialized before usePhotoPanoramas existed.
-            // Other themes remain off unless enabled explicitly.
-            // (OrchardTest.png from 1e666d6 was a corrupted 93-byte upload.)
-            Texture2D meadowPreview = theme == EnvironmentTheme.Meadow
-                ? Resources.Load<Texture2D>("Panoramas/Meadow") : null;
-            if (!usePhotoPanoramas && meadowPreview == null)
-            {
-                skyMaterial.SetTexture("_Panorama", Texture2D.whiteTexture);
-                skyMaterial.SetFloat("_PanoramaBlend", 0f);
-                ApplyPhotoScene(false, theme);
-                return;
-            }
-            int index = (int)theme;
-            Texture2D panorama = panoramas != null && index < panoramas.Length
-                ? panoramas[index] : null;
-            if (meadowPreview != null && !usePhotoPanoramas)
-                panorama = meadowPreview;
-            if (panorama == null)
-            {
-                // Missing Resources lookups are cached too; cycling biomes
-                // must not hit the Resources index on every selection.
-                if (!panoramaLookedUp[index])
-                {
-                    cachedPanoramas[index] = Resources.Load<Texture2D>(
-                        "Panoramas/" + theme);
-                    panoramaLookedUp[index] = true;
-                }
-                panorama = cachedPanoramas[index];
-            }
-            if (panorama != null && !IsValidPanorama(panorama))
-            {
-                Debug.LogWarning("Fruit Tree: " + theme +
-                    " panorama requires a 2:1 equirectangular image.");
-                panorama = null;
-            }
-            if (panorama != null && !HasAcceptablePanoramaSeam(panorama) &&
-                (usePhotoPanoramas || meadowPreview == null))
-            {
-                Debug.LogWarning("Fruit Tree: " + theme +
-                    " panorama has a visible 360-degree seam; using gradient sky.");
-                panorama = null;
-            }
-            if (panorama != null)
-            {
-                // Equirectangular longitude must join without a visible seam
-                // when the camera rotates through 360 degrees.
-                if (panorama.wrapModeU != TextureWrapMode.Repeat)
-                    panorama.wrapModeU = TextureWrapMode.Repeat;
-                if (panorama.wrapModeV != TextureWrapMode.Clamp)
-                    panorama.wrapModeV = TextureWrapMode.Clamp;
-                skyMaterial.SetTexture("_Panorama", panorama);
-                // A 4K panorama is large: keep only the one on screen in memory.
-                bool fromResources = panoramas == null || index >= panoramas.Length ||
-                    panoramas[index] != panorama;
-                if (loadedPanorama != null && loadedPanorama != panorama)
-                {
-                    Resources.UnloadAsset(loadedPanorama);
-                    Array.Clear(cachedPanoramas, 0, cachedPanoramas.Length);
-                    Array.Clear(panoramaLookedUp, 0, panoramaLookedUp.Length);
-                    cachedPanoramas[index] = panorama;
-                    panoramaLookedUp[index] = true;
-                }
-                loadedPanorama = fromResources ? panorama : null;
-            }
-            else
-                skyMaterial.SetTexture("_Panorama", Texture2D.whiteTexture);
-            skyMaterial.SetFloat("_PanoramaBlend", panorama == null ? 0f : 1f);
-            ApplyPhotoScene(panorama != null, theme);
-        }
-
-        // Photo themes: a real horizon and ground replace the low-poly scenery.
-        private float defaultPanoramaHorizon = .12f;
-        private float defaultPanoramaGroundFade = 1f;
-        private Texture2D loadedPanorama;
-
+        private PaintedBackdrop backdrop;
         private bool photoSceneActive;
         private PhotoScene photoScene;
         public bool PhotoSceneActive => photoSceneActive;
         public PhotoScene CurrentPhotoScene => photoScene;
+        public PaintedBackdrop CurrentBackdrop => backdrop;
 
         /// <summary>How clear the air is: 1 in clear weather, 0 in mist, cloud, rain and storm.</summary>
         public static float ClearAir(float weatherFog) => Mathf.Clamp01((weatherFog - 1f) / .25f);
@@ -433,48 +331,22 @@ namespace FruitTree
         {
             // Never past 33 m: the ground mesh edge must stay hidden in any weather.
             float factor = FogFactor(weatherFog, dayFog);
-            RenderSettings.fogStartDistance = Mathf.Min(30f,
-                (photoSceneActive ? photoScene.FogStart : 16f) * factor);
-            RenderSettings.fogEndDistance = Mathf.Min(33f,
-                (photoSceneActive ? photoScene.FogEnd : 33f) * factor);
-            if (!photoSceneActive || skyMaterial == null) return;
-            // Clear air also thins the haze laid over the photo (a misty photo
-            // keeps the mist it was taken in).
-            float clear = ClearAir(weatherFog);
-            if (skyMaterial.HasProperty("_PanoramaMist"))
-                skyMaterial.SetFloat("_PanoramaMist", photoScene.Mist * (1f - .65f * clear));
-            if (skyMaterial.HasProperty("_PanoramaSoftness"))
-                skyMaterial.SetFloat("_PanoramaSoftness", photoScene.Softness * (1f - .45f * clear));
+            RenderSettings.fogStartDistance = Mathf.Min(30f, 16f * factor);
+            RenderSettings.fogEndDistance = Mathf.Min(33f, 33f * factor);
         }
 
-        private void ApplyPhotoScene(bool enabled, EnvironmentTheme theme)
+        // Textured ground for the theme; the old low-poly landmarks stay hidden.
+        private void ApplyPhotoScene(EnvironmentTheme theme)
         {
-            photoSceneActive = enabled;
+            photoSceneActive = true;
             photoScene = PhotoScene.For(theme);
-            if (skyMaterial.HasProperty("_PanoramaHorizonHeight"))
-                skyMaterial.SetFloat("_PanoramaHorizonHeight",
-                    enabled ? -.11f : defaultPanoramaHorizon);
-            // A narrow portrait camera magnifies the photo; keep its objects distant.
-            if (skyMaterial.HasProperty("_PanoramaScale"))
-                skyMaterial.SetFloat("_PanoramaScale", enabled ? 2f : 1f);
-            if (skyMaterial.HasProperty("_PanoramaSoftness"))
-                skyMaterial.SetFloat("_PanoramaSoftness", enabled ? photoScene.Softness : 0f);
-            if (skyMaterial.HasProperty("_PanoramaMist"))
-                skyMaterial.SetFloat("_PanoramaMist", enabled ? photoScene.Mist : 0f);
-            ApplyFogRange(); // after the photo's own values: clear air thins its haze
-            // The photo's own ground continues the terrain past its far edge.
-            if (skyMaterial.HasProperty("_PanoramaGroundFade"))
-                skyMaterial.SetFloat("_PanoramaGroundFade",
-                    enabled ? 0f : defaultPanoramaGroundFade);
+            ApplyFogRange();
             if (ground != null)
-                ground.SetPhotoGround(
-                    enabled ? Resources.Load<Texture2D>("Ground/" + photoScene.Ground) : null,
-                    photoScene.GroundTint, photoScene.FadeGroundToPhoto, photoScene.ShowGrass,
-                    photoScene.GrassLight);
+                ground.SetPhotoGround(Resources.Load<Texture2D>("Ground/" + photoScene.Ground),
+                    photoScene.GroundTint, false, photoScene.ShowGrass, photoScene.GrassLight);
             if (sceneryFilter != null)
-                sceneryFilter.GetComponent<MeshRenderer>().enabled = !enabled;
+                sceneryFilter.GetComponent<MeshRenderer>().enabled = false;
         }
-
         private void ApplyPalette(Palette palette)
         {
             displayedPalette = palette;

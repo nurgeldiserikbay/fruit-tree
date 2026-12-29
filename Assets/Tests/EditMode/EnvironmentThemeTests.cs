@@ -6,56 +6,95 @@ namespace FruitTree.Tests
     public sealed class EnvironmentThemeTests
     {
         [Test]
-        public void PanoramaSeamCheckRejectsDiscontinuousEdges()
-        {
-            var image = new Texture2D(32, 16, TextureFormat.RGB24, false);
-            try
-            {
-                var pixels = new Color[32 * 16];
-                for (int i = 0; i < pixels.Length; i++) pixels[i] = Color.blue;
-                image.SetPixels(pixels);
-                image.Apply(false, false);
-                Assert.IsTrue(EnvironmentController.HasAcceptablePanoramaSeam(image));
-                for (int y = 0; y < 16; y++) image.SetPixel(31, y, Color.red);
-                image.Apply(false, false);
-                image.wrapMode = TextureWrapMode.Repeat;
-                Assert.IsFalse(EnvironmentController.HasAcceptablePanoramaSeam(image));
-            }
-            finally { Object.DestroyImmediate(image); }
-        }
-
-        [Test]
-        public void OnlyTwoToOnePanoramasAreAccepted()
-        {
-            var valid = new Texture2D(8, 4);
-            var square = new Texture2D(4, 4);
-            try
-            {
-                Assert.IsFalse(EnvironmentController.IsValidPanorama(null));
-                Assert.IsFalse(EnvironmentController.HasAcceptablePanoramaSeam(null));
-                Assert.IsTrue(EnvironmentController.IsValidPanorama(valid));
-                Assert.IsFalse(EnvironmentController.IsValidPanorama(square));
-            }
-            finally
-            {
-                Object.DestroyImmediate(valid);
-                Object.DestroyImmediate(square);
-            }
-        }
-
-        [Test]
-        public void SkyPanoramaRemainsOptional()
+        public void SoftSkyPaintsItsBackdropWithoutAnyPhoto()
         {
             var shader = Shader.Find("FruitTree/SoftSky");
             Assert.IsNotNull(shader);
             var material = new Material(shader);
             try
             {
-                Assert.IsTrue(material.HasProperty("_Panorama"));
-                Assert.IsTrue(material.HasProperty("_PanoramaBlend"));
-                Assert.That(material.GetFloat("_PanoramaBlend"), Is.EqualTo(0f));
+                Assert.IsFalse(material.HasProperty("_Panorama"), "photo panoramas are gone");
+                Assert.IsTrue(material.HasProperty("_Painted"));
+                Assert.IsTrue(material.HasProperty("_PaintNoise"));
+                Assert.That(material.GetFloat("_Painted"), Is.EqualTo(0f), "a bare material shows the plain gradient");
+                PaintedBackdrop.For(EnvironmentTheme.Mountains).ApplyTo(material);
+                Assert.That(material.GetFloat("_Painted"), Is.EqualTo(1f));
+                Assert.AreSame(PaintNoise.Texture, material.GetTexture("_PaintNoise"));
+                Assert.Greater(material.GetVector("_FarShape").y, .1f, "mountains rise high");
+                Assert.Greater(material.GetVector("_FarExtra").z, 0f, "and wear snow");
             }
             finally { Object.DestroyImmediate(material); }
+        }
+
+        [Test]
+        public void EveryThemePaintsLowSeamlessSilhouettesUnderSoftClouds()
+        {
+            for (int i = 0; i < EnvironmentThemes.Count; i++)
+            {
+                var theme = (EnvironmentTheme)i;
+                PaintedBackdrop backdrop = PaintedBackdrop.For(theme);
+                LandLayer[] layers = { backdrop.Far, backdrop.Mid, backdrop.Near };
+                int visible = 0;
+                foreach (LandLayer layer in layers)
+                {
+                    if (!layer.Visible) continue;
+                    visible++;
+                    // Whole numbers of waves, crowns and roofs join at 360 degrees.
+                    Assert.AreEqual(Mathf.Round(layer.Shape.z), layer.Shape.z, theme.ToString());
+                    Assert.Greater(layer.Shape.z, 0f, theme.ToString());
+                    Assert.AreEqual(Mathf.Round(layer.Crowns.x), layer.Crowns.x, theme.ToString());
+                    Assert.AreEqual(Mathf.Round(layer.Extra.x), layer.Extra.x, theme.ToString());
+                    // Each foot sinks just below the horizon into the mist, no floating hills.
+                    Assert.LessOrEqual(layer.Shape.x, 0f, theme.ToString());
+                    Assert.Greater(layer.Shape.x, -.03f, theme.ToString());
+                }
+                Assert.GreaterOrEqual(visible, 2, theme.ToString());
+                // The tree keeps the open sky behind it: nothing climbs past ~20 degrees.
+                Assert.Less(backdrop.LandTop, .35f, theme.ToString());
+                Assert.That(backdrop.Clouds.x, Is.InRange(.15f, .5f), theme + " leaves blue sky between clouds");
+                Assert.Greater(backdrop.Mist.g, .5f, theme + " mist is light, not murky");
+            }
+            Assert.IsTrue(PaintedBackdrop.For(EnvironmentTheme.Lakeside).Lake);
+            Assert.IsFalse(PaintedBackdrop.For(EnvironmentTheme.Meadow).Lake);
+        }
+
+        [Test]
+        public void PaintNoiseTilesWithoutASeam()
+        {
+            float[] noise = PaintNoise.Fractal(11);
+            int size = PaintNoise.Size;
+            float lowest = 1f, highest = 0f, seam = 0f, inside = 0f;
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    lowest = Mathf.Min(lowest, noise[y * size + x]);
+                    highest = Mathf.Max(highest, noise[y * size + x]);
+                }
+                seam = Mathf.Max(seam, Mathf.Abs(noise[y * size] - noise[y * size + size - 1]));
+                inside = Mathf.Max(inside, Mathf.Abs(noise[y * size + size / 2] - noise[y * size + size / 2 - 1]));
+                // Rows wrap as well as columns.
+                seam = Mathf.Max(seam, Mathf.Abs(noise[y] - noise[(size - 1) * size + y]));
+            }
+            Assert.AreEqual(0f, lowest, .001f);
+            Assert.AreEqual(1f, highest, .001f);
+            Assert.Less(seam, inside * 2f + .02f, "the edges join like any two neighbours");
+        }
+
+        [Test]
+        public void DullerWeatherBringsMoreCloud()
+        {
+            Assert.AreEqual(0f, EnvironmentController.Overcast(WeatherLook.For(WeatherKind.Clear).SunScale));
+            Assert.AreEqual(1f, EnvironmentController.Overcast(WeatherLook.For(WeatherKind.Rain).SunScale));
+            Assert.Greater(EnvironmentController.Overcast(WeatherLook.For(WeatherKind.Cloudy).SunScale),
+                EnvironmentController.Overcast(WeatherLook.For(WeatherKind.Mist).SunScale));
+        }
+
+        [Test]
+        public void PhotoPanoramasNoLongerShip()
+        {
+            foreach (string name in new[] { "Meadow", "Park", "Mountains", "Lakeside", "EveningGarden" })
+                Assert.IsNull(Resources.Load<Texture2D>("Panoramas/" + name), name);
         }
 
         [Test]

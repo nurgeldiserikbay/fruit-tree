@@ -1,5 +1,13 @@
 # Fruit Tree development state
 
+## A painted sky in every theme (2026-12-29)
+
+- [x] The user found the skyboxes "not good, they don't fit". They were 4K photos of real places (a misty pine forest for the meadow, dry hills for the mountains), blurred and paled under the magic look, behind the painted trees. Replaced all eight with a backdrop painted by the sky shader (`PaintedBackdrop`, `SoftSky`): soft drifting clouds with light tops and blue-grey undersides, over one to three distant silhouettes per theme. Meadow: blue-green hills with clumps of trees. Park: a line of round park trees. City park: a pale skyline behind the trees. Mountains: snow-capped peaks, foothills and firs. Japanese garden: misty mountains and flat-topped pines. Chinese garden: karst towers in warm mist. Lakeside: a calm lake with the far shore mirrored in it. Evening garden: violet hills under a peach sunset.
+- [x] Each layer rises out of the mist where the fogged ground ends, so ground and painting meet without an edge. Weather and the hour still tint everything; cloudy and rainy weather bring more, greyer clouds (`EnvironmentController.Overcast`); mist veils the distance as before.
+- [x] The photo panoramas are removed from `Resources` (they stay in git history), and so are `panoramas` / `usePhotoPanoramas` and the ground's fade into the photo. The test APK is 37.8 MB, was 65 MB. The only new texture is a 256x256 noise made at start-up.
+- [x] **Verified:** EditMode 239/239 (3 panorama tests replaced by 5: the shader paints without a photo, every theme's silhouettes are low and seamless, the noise tiles, duller weather adds cloud, no photo ships). PlayMode 16/16. Screenshots of all eight themes looking out to the horizon, wide and from the game camera, cloudy, rain and night.
+- [ ] On a phone: frame rate with HIGH (the sky now does a little more maths near the horizon), and how the sky feels in motion.
+
 ## Fewer glints; fruit at its true size, hanging from the wood (2026-12-29)
 
 - [x] The user found "too many needless glints" in the magic look. Toned down every source but kept the warm light: a soft, broad sheen on fruit instead of a white glint on each one (gloss x0.7 under the magic, was +0.14), 36 small steady motes (was 90 twinkling), 5 fainter rays (was 7), the light from the top left 0.15 (was 0.22), a narrow, weak gold leaf rim mostly when the sun is behind (it lit every edge-on leaf card into glitter), a smaller sun glow on the sky.

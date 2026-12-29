@@ -85,14 +85,13 @@ The environment keeps four cached static scenery meshes, but the background **pa
 Source tests cover easing limits and a deferred PlayMode scenario with `Time.timeScale = 0`. Real Unity Editor/device rendering is still unverified.
 
 
-## Optional panoramic sky backgrounds (source support, Unity verification pending)
+## Painted sky backdrop (2026-12-29)
 
-`EnvironmentController.panoramas` can hold one 2:1 equirectangular `Texture2D` per existing environment theme, in enum order (Meadow, Park, CityPark, Mountains, JapaneseGarden, ChineseGarden, Lakeside, EveningGarden). Import with horizontal wrap **Repeat** and vertical clamp as appropriate; use a mobile-appropriate compressed texture and profile memory before shipping. Assign textures to the component in the Unity inspector. Empty or invalid-aspect entries use the existing procedural gradient/haze sky (`_PanoramaBlend = 0`). These are distant backgrounds, not physically navigable scenery and do not affect picking colliders. Panorama artwork is **not yet included** in this repository. Test seam, zenith/nadir, biome switching, Android shader compilation and GPU memory before release.
+Every theme draws its own hand-painted backdrop in `FruitTree/SoftSky`; no photograph is used. The 4K photo panoramas (and `EnvironmentController.panoramas` / `usePhotoPanoramas`) were removed: blurred photos of real forests and hills clashed with the picture-book trees and made up most of the download.
 
-### Automatic panorama asset loading
-
-For a theme-specific backdrop, import an equirectangular 2:1 image into `Assets/Resources/Panoramas/` with its filename equal to the enum name: `Meadow.png`, `Park.png`, `CityPark.png`, `Mountains.png`, `JapaneseGarden.png`, `ChineseGarden.png`, `Lakeside.png`, or `EveningGarden.png`. The runtime looks for these assets when no explicit Inspector texture has been assigned. This removes the need to regenerate the scene when introducing a new panorama. Keep horizontal texture Wrap Mode set to **Repeat**; validate horizon/seam and compression on Android. The equirectangular top row is the sky zenith (the shader now maps latitude accordingly). Panorama assets themselves have not been added yet.
-
-### Camera orbit and horizon checks
-
-Sky panorama sampling uses a world-space *direction* rather than the vector from the camera to a finite sky sphere. This prevents panorama features from shifting when orbiting or zooming the camera around a stationary tree. QA: with an assigned 2:1 image, rotate the view through 360 degrees, zoom in and out, inspect seam and poles, then repeat in all eight themes. Test on Android too; this change was made in shader source and has not yet been verified in Unity or on a device.
+- `PaintedBackdrop.For(theme)` holds the values: mist colour (also the scene fog), cloud colours and cover, and up to three distant silhouettes (`LandLayer`: far, middle, near). A layer is a ridge line (whole number of waves around the horizon, `peaks` 0 = rolling, 1 = sharp), optional tree crowns (with clumps and gaps; `Form` makes them pointed firs or steep-sided pillars for karst and pines), optional flat roofs and an optional snow line. Lakeside adds a calm lake below the horizon, with the far shore mirrored in it.
+- Heights are in units of the view direction's y; all silhouettes stay below `LandTop` (< 0.35, about 20 degrees), so the tree keeps open sky behind it, and the shader skips the land maths above that line.
+- Ridge lines use a seamless 1D value noise around the horizon (wrapping lattice), so they join at 360 degrees. Clouds use `PaintNoise`, a 256x256 two-channel fractal texture made once at start-up (no image in the build), on a flat layer overhead that drifts slowly.
+- Below the horizon the sky becomes `unity_FogColor`, and every layer rises out of the same mist where the fogged 3D ground ends (about 0.05 below the horizon), so the two meet without a white band. The ground no longer fades out into a photo; it is opaque and fogged (16-33 m).
+- Weather and the hour still tint everything (`_WeatherTint`), mist veils the distance (`_WeatherVeil`), and duller weather adds greyer cloud (`_Overcast` from `EnvironmentController.Overcast`). The magic look keeps its warm glow on the sun's side.
+- The sky is sampled by world direction from a viewer-centred sphere, so nothing slides while orbiting or zooming.
