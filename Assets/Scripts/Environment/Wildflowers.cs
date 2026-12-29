@@ -4,9 +4,9 @@ using UnityEngine;
 namespace FruitTree
 {
     /// <summary>
-    /// Patches of small meadow flowers round the tree, as in a picture book:
-    /// daisies, buttercups, bluebells and pink campion, each on its own stem
-    /// with a few leaves at its foot. One merged, texture-free mesh (one draw
+    /// Patches of meadow flowers round the tree, as in a picture book:
+    /// daisies, buttercups, bluebells, pink campion and taller cosmos, each on
+    /// its own stem with a few leaves at its foot. One merged, texture-free mesh (one draw
     /// call); the heads sway in the wind through the shared VertexLit shader.
     /// </summary>
     public static class Wildflowers
@@ -14,12 +14,12 @@ namespace FruitTree
         // From just outside the root flares to where flowers would only be specks.
         public const float InnerRadius = .8f, OuterRadius = 6.2f;
         /// <summary>GRAPHICS: HIGH and LOW.</summary>
-        public const int FullCount = 520, LowCount = 220;
+        public const int FullCount = 700, LowCount = 300;
         public const float Wind = .024f;
         public const int Seed = 5150;
         private const float BasketClearance = .6f, BrookClearance = .5f;
 
-        public enum Kind { Daisy, Buttercup, Bluebell, Campion }
+        public enum Kind { Daisy, Buttercup, Bluebell, Campion, Cosmos }
 
         private static readonly Color DaisyPetal = new Color(.97f, .96f, .91f);
         private static readonly Color DaisyHeart = new Color(1f, .76f, .16f);
@@ -27,6 +27,8 @@ namespace FruitTree
         private static readonly Color ButtercupHeart = new Color(.93f, .62f, .12f);
         private static readonly Color CampionPetal = new Color(.95f, .55f, .73f);
         private static readonly Color CampionHeart = new Color(.99f, .90f, .92f);
+        private static readonly Color CosmosPetal = new Color(.94f, .50f, .74f);
+        private static readonly Color CosmosHeart = new Color(1f, .80f, .26f);
         private static readonly Color BellColor = new Color(.45f, .50f, .96f);
         private static readonly Color StemColor = new Color(.35f, .55f, .24f);
         private static readonly Color LeafColor = new Color(.33f, .53f, .23f);
@@ -55,10 +57,10 @@ namespace FruitTree
             {
                 float angle = Next(random) * Mathf.PI * 2f;
                 // More patches close to the tree, where the camera looks down at the grass.
-                float radius = Mathf.Lerp(InnerRadius + .25f, OuterRadius - .5f, Mathf.Pow(Next(random), 1.7f));
+                float radius = Mathf.Lerp(InnerRadius + .25f, OuterRadius - .5f, Mathf.Pow(Next(random), 1.35f));
                 centers[p] = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * radius;
                 kinds[p] = PickKind(Next(random));
-                sizes[p] = Mathf.Lerp(.3f, .6f, Next(random));
+                sizes[p] = Mathf.Lerp(.35f, .75f, Next(random));
             }
             int placed = 0;
             for (int attempt = 0; placed < count && attempt < count * 8; attempt++)
@@ -89,10 +91,11 @@ namespace FruitTree
 
         private static Kind PickKind(float roll)
         {
-            if (roll < .36f) return Kind.Daisy;
-            if (roll < .60f) return Kind.Buttercup;
-            if (roll < .80f) return Kind.Bluebell;
-            return Kind.Campion;
+            if (roll < .31f) return Kind.Daisy;
+            if (roll < .50f) return Kind.Buttercup;
+            if (roll < .68f) return Kind.Bluebell;
+            if (roll < .84f) return Kind.Campion;
+            return Kind.Cosmos;
         }
 
         private static float Next(System.Random random) => (float)random.NextDouble();
@@ -107,7 +110,8 @@ namespace FruitTree
             // Heads turn outward, towards wherever the camera circles, give or take.
             Vector3 facing = Quaternion.Euler(0f, Between(random, -35f, 35f), 0f) * outward;
             Vector3 across = new Vector3(-facing.z, 0f, facing.x);
-            float height = kind == Kind.Daisy ? Between(random, .15f, .30f) :
+            float height = kind == Kind.Daisy ? Between(random, .17f, .33f) :
+                kind == Kind.Cosmos ? Between(random, .26f, .42f) :
                 kind == Kind.Buttercup ? Between(random, .12f, .24f) :
                 kind == Kind.Bluebell ? Between(random, .15f, .26f) : Between(random, .14f, .26f);
             Vector3 head = root + Vector3.up * height +
@@ -134,16 +138,21 @@ namespace FruitTree
             {
                 case Kind.Daisy:
                     // A touch larger than life, as in a picture book, so they read from the orbit.
-                    b.Head(head, normal, 8, Between(random, .045f, .064f), .8f, 0f, spin,
+                    b.Head(head, normal, 8, Between(random, .052f, .074f), .8f, 0f, spin,
                         DaisyPetal * shade, DaisyHeart, .3f);
                     break;
                 case Kind.Buttercup:
-                    b.Head(head, normal, 5, Between(random, .032f, .043f), .98f, .3f, spin,
+                    b.Head(head, normal, 5, Between(random, .036f, .048f), .98f, .3f, spin,
                         ButtercupPetal * shade, ButtercupHeart, .26f);
                     break;
                 case Kind.Campion:
-                    b.Head(head, normal, 5, Between(random, .036f, .049f), .9f, .12f, spin,
+                    b.Head(head, normal, 5, Between(random, .04f, .054f), .9f, .12f, spin,
                         CampionPetal * shade, CampionHeart, .2f);
+                    break;
+                case Kind.Cosmos:
+                    // Broad pink petals round a golden heart, standing above the rest.
+                    b.Head(head, normal, 8, Between(random, .062f, .084f), .92f, .08f, spin,
+                        CosmosPetal * shade, CosmosHeart, .24f);
                     break;
                 default:
                     // Three or four bells nod from one side of the stem.

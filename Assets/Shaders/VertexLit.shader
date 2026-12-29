@@ -112,37 +112,55 @@ Shader "FruitTree/VertexLit"
                 // become a uniformly dark silhouette. Non-leaf materials
                 // have _LeafTranslucency = 0 and retain their original light.
                 float reverseDiffuse = saturate(-facing);
-                float leafLight = max(diffuse,
-                    reverseDiffuse * _LeafTranslucency);
+                float leaf = step(.001, _LeafTranslucency);
+                // Leaves: their normals bend out of the crown and the clump, so
+                // a soft, wrapped light rounds every clump like a painted puff,
+                // lit on its sunny side and deep green underneath and inside.
+                float wrapped = saturate((facing + .45) / 1.45);
+                float leafLight = lerp(max(diffuse, reverseDiffuse * _LeafTranslucency),
+                    wrapped * wrapped, leaf);
                 float light = _AmbientLight + (1.0 - _AmbientLight) *
                     saturate(leafLight);
                 fixed4 tex = tex2D(_MainTex, i.uv);
                 // Optional cutout foliage texture; zero leaves all other
                 // opaque wood, grass and scenery materials unchanged.
                 clip(tex.a - _AlphaCutoff);
-                fixed4 pixel = fixed4(tex.rgb * i.color.rgb * light * (1.0 - _WeatherDim), 1);
+                float3 albedo = tex.rgb * i.color.rgb;
+                float3 extra = 0;
+                if (leaf > .5)
+                {
+                    float3 toEyeLeaf = normalize(_WorldSpaceCameraPos - i.worldPos);
+                    // A broad sheen on the sunny side of each clump: glossy
+                    // leaves, one soft patch per clump, never a glint per leaf.
+                    float sheen = pow(saturate(dot(n, normalize(sun + toEyeLeaf))), 6.0);
+                    extra += (albedo * .5 + float3(.05, .06, .03)) * sheen * .32;
+                    // With the sun behind the crown, light shines through the
+                    // leaves turned away from it: a warm glow, as at sunrise.
+                    float through = pow(saturate(dot(-toEyeLeaf, sun)), 3.0) * saturate(.6 - facing);
+                    extra += albedo * float3(.95, .85, .35) * through * .55;
+                }
+                fixed4 pixel = fixed4((albedo * light + extra) * (1.0 - _WeatherDim), 1);
                 if (_MagicLook > .001)
                 {
                     // Warm where the sun reaches, cool in the shade.
                     float3 lit = _AmbientLight * float3(.84, .93, 1.1) +
                         (1.0 - _AmbientLight) * saturate(leafLight) * float3(1.2, 1.02, .76);
-                    float3 albedo = tex.rgb * i.color.rgb * (1.0 - _WeatherDim);
-                    float3 magic = albedo * lit;
+                    float3 dimmed = albedo * (1.0 - _WeatherDim);
+                    float3 magic = dimmed * lit + extra * (1.0 - _WeatherDim);
                     // A faint gold edge, mostly with the sun behind. Kept narrow
                     // and weak: thousands of edge-on leaf cards each catching a
                     // bright rim read as glitter all over the crown.
                     float3 toEye = normalize(_WorldSpaceCameraPos - i.worldPos);
                     float edge = pow(saturate(1.0 - abs(dot(n, toEye))), 3.0);
                     float behind = saturate(dot(-toEye, sun) * .5 + .5);
-                    float leaf = step(.001, _LeafTranslucency);
                     magic += float3(1.0, .8, .45) * edge * (.2 + .8 * behind * behind) *
-                        lerp(.08, .3, leaf) * (1.0 - _WeatherDim) * (albedo + .05);
+                        lerp(.08, .3, leaf) * (dimmed + .05);
                     // Softer, lighter shadows and richer colour, as in a picture
                     // book; the night keeps most of its darkness.
                     float night = dot(_WeatherDim, float3(.333, .333, .333));
-                    magic = lerp(magic, sqrt(max(magic, 0.0)), .22 * saturate(1.0 - night * 1.5));
+                    magic = lerp(magic, sqrt(max(magic, 0.0)), .1 * saturate(1.0 - night * 1.5));
                     float luma = dot(magic, float3(.3, .59, .11));
-                    magic = lerp(luma.xxx, magic, 1.28) * 1.04;
+                    magic = lerp(luma.xxx, magic, 1.15) * 1.04;
                     pixel.rgb = lerp(pixel.rgb, magic, _MagicLook);
                 }
                 UNITY_APPLY_FOG(i.fogCoord, pixel);

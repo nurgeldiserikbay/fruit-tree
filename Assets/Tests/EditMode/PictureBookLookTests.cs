@@ -38,7 +38,7 @@ namespace FruitTree.Tests
             Mesh again = Wildflowers.Create(Wildflowers.FullCount);
             try
             {
-                Assert.That(full.vertexCount, Is.InRange(12000, 28000));
+                Assert.That(full.vertexCount, Is.InRange(16000, 40000), "a full meadow, still one light mesh");
                 Assert.Less(low.vertexCount, full.vertexCount * .55f, "GRAPHICS: LOW grows fewer");
                 Assert.AreEqual(full.vertexCount, full.colors.Length);
                 Assert.AreEqual(full.vertexCount, full.normals.Length);
@@ -277,6 +277,73 @@ namespace FruitTree.Tests
             // The slow idle drift trails by rate × follow time, which must stay in the steady zone.
             float driftLag = OrbitPickingCamera.DriftDegreesPerSecond * MagicAtmosphere.MoteFollowSeconds / 3f;
             Assert.Less(driftLag, MagicAtmosphere.RaysSteadyDegrees, "the idle drift keeps the rays on");
+        }
+
+        [Test]
+        public void FarTreesStandBeyondTheOrbitAndOutOfTheStream()
+        {
+            foreach (EnvironmentTheme theme in System.Enum.GetValues(typeof(EnvironmentTheme)))
+            {
+                Mesh mesh = DistantOrchard.Create(theme);
+                Mesh again = DistantOrchard.Create(theme);
+                try
+                {
+                    Assert.That(mesh.vertexCount, Is.InRange(3000, 16000), theme + ": a few soft trees, cheap");
+                    Assert.AreEqual(mesh.vertexCount, again.vertexCount, theme + ": the same garden every time");
+                    Assert.AreEqual(mesh.vertexCount, mesh.colors.Length);
+                    foreach (Vector3 v in mesh.vertices)
+                    {
+                        float out2 = new Vector2(v.x, v.z).magnitude;
+                        Assert.Greater(out2, OrbitPickingCamera.MaximumOrbitDistance + 1.5f,
+                            theme + ": nothing comes between the player and the fruit");
+                        Assert.Less(v.y, 6f, theme + ": below the painted tree line");
+                    }
+                    foreach (Vector3 n in mesh.normals)
+                        Assert.IsFalse(float.IsNaN(n.x) || float.IsNaN(n.y) || float.IsNaN(n.z));
+                }
+                finally
+                {
+                    Object.DestroyImmediate(mesh);
+                    Object.DestroyImmediate(again);
+                }
+            }
+            Assert.IsTrue(DistantOrchard.Blocked(0f, Brook.CenterAt(0f).z), "never in the stream");
+        }
+
+        [Test]
+        public void MistSoftensTheCrownButNeverHidesItsFruit()
+        {
+            float clear = EnvironmentController.FogFactor(WeatherLook.For(WeatherKind.Clear).FogScale, 1f);
+            WeatherLook mist = WeatherLook.For(WeatherKind.Mist);
+            float misty = EnvironmentController.FogFactor(mist.FogScale, DayCycle.LookAt(6.5f).FogScale);
+            Assert.Greater(EnvironmentController.FogStart(clear, 0f), 20f, "a clear day keeps the tree crisp");
+            Assert.Less(EnvironmentController.FogStart(misty, mist.Veil), 5f, "mist reaches in to the tree");
+            Assert.GreaterOrEqual(EnvironmentController.FogEnd(misty), 15f, "but the far side of the crown still shows");
+            Assert.Less(EnvironmentController.FogEnd(misty), DistantOrchard.OuterRadius, "and the far trees fade away");
+            Assert.LessOrEqual(EnvironmentController.FogEnd(clear), 33f, "the ground edge stays hidden");
+        }
+
+        [Test]
+        public void EachSpeciesHasItsOwnPaintedLeaf()
+        {
+            string[] species = { "apple", "pear", "cherry", "peach", "orange", "apricot", "plum", "lemon", "mandarin", "pomegranate" };
+            var seen = new System.Collections.Generic.HashSet<int>();
+            foreach (string id in species)
+            {
+                Texture2D leaf = LeafTexture.For(id);
+                Assert.IsNotNull(leaf, id);
+                Assert.IsTrue(leaf.isReadable, id + ": picking reads the leaf outline");
+                Assert.Less(leaf.GetPixelBilinear(.02f, .02f).a, .1f, id + ": corners are clear");
+                Assert.Less(leaf.GetPixelBilinear(.98f, .98f).a, .1f, id);
+                Assert.Greater(leaf.GetPixelBilinear(.5f, .5f).a, .9f, id + ": the leaf itself is solid");
+                Assert.AreSame(leaf, LeafTexture.For(id), id + ": made once, then shared");
+                int opaque = 0;
+                for (int y = 0; y < 32; y++)
+                    for (int x = 0; x < 32; x++)
+                        if (leaf.GetPixelBilinear((x + .5f) / 32f, (y + .5f) / 32f).a > .5f) opaque++;
+                seen.Add(opaque);
+            }
+            Assert.Greater(seen.Count, 5, "leaf outlines differ between species");
         }
     }
 }

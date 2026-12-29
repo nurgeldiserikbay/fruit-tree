@@ -191,8 +191,8 @@ namespace FruitTree
 
         /// <summary>Leaf size: long peach leaves, small pomegranate and mandarin leaves.</summary>
         public float PhotoLeafScale => Id == "peach" ? 1.15f : Id == "apricot" ? 1.05f :
-            Id == "pomegranate" ? .72f : Id == "mandarin" ? .85f :
-            Id == "cherry" || Id == "plum" ? .9f : IsCitrus || Id == "pear" ? .95f : 1f;
+            Id == "pomegranate" ? .8f : Id == "mandarin" ? .92f : Id == "plum" ? .98f :
+            Id == "cherry" ? .9f : IsCitrus || Id == "pear" ? .95f : 1f;
 
         /// <summary>Leaves per cluster: evergreen citrus and pomegranate are denser.</summary>
         public int PhotoLeafCount => Id == "mandarin" ? 13 :
@@ -252,19 +252,17 @@ namespace FruitTree
         /// <summary>Stalk thickness in metres.</summary>
         public float StalkWidth => Id == "cherry" ? .0035f : .005f;
 
-        /// <summary>Tints the shared photo leaf toward this species' foliage colour.</summary>
-        public Color PhotoLeafTint
-        {
-            get
-            {
-                Color reference = All["apple"].LeafColor;
-                return new Color(
-                    Mathf.Clamp(LeafColor.r / reference.r, .75f, 1.25f),
-                    Mathf.Clamp(LeafColor.g / reference.g, .75f, 1.25f),
-                    // Never above 1: extra blue turns the warm photo leaf teal.
-                    Mathf.Clamp(LeafColor.b / reference.b, .75f, 1f));
-            }
-        }
+        /// <summary>
+        /// Tint over the leaf texture. White: each species' painted leaf
+        /// (<see cref="LeafTexture"/>) is already drawn in its own green.
+        /// </summary>
+        public Color PhotoLeafTint => Color.white;
+
+        /// <summary>
+        /// Tint over the fruit photo on the tree: the apple photo's orange-yellow
+        /// streaks deepen to a ripe crimson; the others keep their photo's colour.
+        /// </summary>
+        public Color PhotoPeelTint => Id == "apple" ? new Color(1f, .62f, .6f) : Color.white;
 
         /// <summary>Calms peel colours that look neon under the forest light.</summary>
         public Color PhotoFruitTint => Id == "pear" ? new Color(.72f, .84f, 1.5f) :

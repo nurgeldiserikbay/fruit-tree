@@ -30,11 +30,11 @@ namespace FruitTree
             switch (theme)
             {
                 case EnvironmentTheme.Park:
-                    return new PhotoScene("Grass", new Color(.82f, .99f, .63f), true);
+                    return new PhotoScene("Grass", new Color(.8f, 1.08f, .6f), true);
                 case EnvironmentTheme.CityPark:
-                    return new PhotoScene("Grass", new Color(.57f, .70f, .46f), true, .8f);
+                    return new PhotoScene("Grass", new Color(.66f, .88f, .5f), true, .8f);
                 case EnvironmentTheme.Mountains:
-                    return new PhotoScene("Grass", new Color(.74f, .72f, .50f), true, .72f);
+                    return new PhotoScene("Grass", new Color(.74f, .86f, .5f), true, .72f);
                 case EnvironmentTheme.JapaneseGarden:
                     return new PhotoScene("Gravel", new Color(.73f, .79f, .83f), false);
                 case EnvironmentTheme.ChineseGarden:
@@ -44,7 +44,7 @@ namespace FruitTree
                 case EnvironmentTheme.EveningGarden:
                     return new PhotoScene("Grass", new Color(.39f, .49f, .41f), true, .48f);
                 default:
-                    return new PhotoScene("MeadowGrass", new Color(1.5f, 1.45f, 1.25f), true);
+                    return new PhotoScene("MeadowGrass", new Color(1.15f, 1.62f, .95f), true);
             }
         }
     }

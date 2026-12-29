@@ -1,5 +1,18 @@
 # Fruit Tree development state
 
+## Closer to the orchard concept: leaves, moods, meadow, weather (2026-12-29)
+
+- [x] The user sent an orchard concept (a glossy apple tree, meadow flowers, an orchard behind, and the same tree at sunrise, in mist, on a sunny day and at night) and asked whether the game could look like that on a phone, with each fruit's own tree and weather that suits each landscape. What changed:
+  - **Leaves:** each species has its own painted leaf (`LeafTexture.For`), with its outline, teeth, veins and green, drawn in code (256 px, readable for picking, made once and shared), instead of the pale cut-out photo. The ten photo leaves in `Resources/TreeTextures/Leaves` are removed (1.6 MB less in the APK). Plum, pomegranate and mandarin leaves are a little larger, so their crowns look fuller.
+  - **Tree light:** the leaves use a soft wrapped light that rounds every clump, a broad sheen on the sunny side, and a warm glow through the leaves when the sun is behind the crown (`VertexLit.shader`); leaf minimum light .72 → .5 for real depth. Apples are a ripe crimson (`PhotoPeelTint`). The trunk is thicker at the foot with bigger root flares.
+  - **The sun follows the hour** (`DayCycle.SunAt`, `EnvironmentController.SetSunAngles`): low behind the tree at sunrise, so the crown glows against a bright sky; high behind the player by day; low on the right in the golden hour; the moon high behind the tree at night.
+  - **Moods:** a warmer sunrise, a golden 19:00, a mauve dusk and a deeper blue night (`DayCycle` light table). Mist now reaches in to the tree itself (`FogStart` comes closer with the veil) while `FogEnd` never comes nearer than 15 m, so the far side of the crown and its fruit still show.
+  - **Meadow:** greener grass in the meadow, park, city park and mountains; 700 flowers on HIGH (was 520) and 300 on LOW (was 220), in larger patches, with bigger heads and a new taller pink cosmos.
+  - **Distant garden** (`DistantOrchard`): soft round trees 12–19.5 m out, beyond the camera's orbit, between the fruit tree and the painted tree line: an old orchard in the meadow, blossom in the Japanese garden, cypresses in the mountains and by the lake. One merged mesh per theme, one draw call, no collider; the fog turns them to pale shapes in mist. Mostly seen through gaps in the crown and when zoomed out.
+  - **Weather by landscape** (`WeatherController.Climate`): each theme weights clear, mist, cloud, rain and storm: mist and soft rain in the Japanese and Chinese gardens, morning mist on the lake, clear skies for the evening garden, more cloud over the city. Still never the same weather twice, storms only after clouds or rain, and a session never opens in rain.
+- [x] **Verified:** EditMode 252/252 (new: each theme keeps the weather rules and has its own climate; far trees stand beyond the orbit and out of the stream; mist softens the crown but never hides its fruit; each species has its own painted leaf). PlayMode 16/16 (the environment now has two decorative renderers: the landmarks and the distant garden, each reused on revisit). Editor shots of the game view at 6:30, mist, noon, 19:00 and night, the meadow, the park, a wide view and outward views of the distant garden, over eight passes; new tree thumbnails.
+- [ ] On the phone: the new look in every theme, and turning stays smooth with the extra flowers.
+
 ## A storybook look for every menu (2026-12-29)
 
 - [x] The user found the menus "boring and unattractive". Every window and the HUD now share one storybook look (`UiStyle`, put on the scene-built menus by `UiSkin` once every bootstrap has added its buttons; the calm panel, diary, trees and garden build themselves in it):

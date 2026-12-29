@@ -50,21 +50,58 @@ namespace FruitTree
         public const float FireflySize = .13f, FireflyDrift = .3f;
         private const float CricketVolume = .07f, BlendSeconds = 2.5f, SwarmFollowSeconds = 2.5f;
 
-        private static readonly Color Night = new Color(.40f, .47f, .70f);
+        private static readonly Color Night = new Color(.34f, .42f, .72f);
         private static readonly float[] Hours = { 0f, 4.5f, 5.5f, 6.5f, 8.5f, 10f, 17.5f, 19f, 20.5f, 21.5f };
         private static readonly DayLook[] Looks =
         {
             new DayLook(Night, .16f, .85f, 1f, 1f, 0f, 0f),                                  // night
             new DayLook(Night, .16f, .85f, 1f, 1f, 0f, 0f),                                  // 4:30
-            new DayLook(new Color(.60f, .61f, .76f), .32f, .58f, .35f, .5f, .6f, 0f),       // first light, mist
-            new DayLook(new Color(1.02f, .88f, .80f), .70f, .52f, 0f, .1f, 2.2f, .2f),      // sunrise chorus, mist
-            new DayLook(new Color(1.01f, .98f, .94f), .95f, .80f, 0f, 0f, 1.5f, .8f),       // morning
+            new DayLook(new Color(.62f, .60f, .82f), .32f, .56f, .35f, .5f, .6f, 0f),       // first light, mist
+            new DayLook(new Color(1.16f, .84f, .65f), .70f, .52f, 0f, .1f, 2.2f, .2f),      // sunrise chorus, mist
+            new DayLook(new Color(1.04f, .97f, .89f), .95f, .80f, 0f, 0f, 1.5f, .8f),       // morning
             new DayLook(Color.white, 1f, 1f, 0f, 0f, 1f, 1f),                                // day
             new DayLook(Color.white, 1f, 1f, 0f, 0f, 1f, 1f),                                // 17:30
-            new DayLook(new Color(1.12f, .86f, .64f), .90f, .95f, 0f, 0f, 1.2f, .7f),       // golden hour
-            new DayLook(new Color(.72f, .64f, .74f), .45f, .85f, .55f, .6f, .3f, 0f),       // dusk
+            new DayLook(new Color(1.18f, .83f, .57f), .90f, .95f, 0f, 0f, 1.2f, .7f),       // golden hour
+            new DayLook(new Color(.72f, .58f, .76f), .45f, .85f, .55f, .6f, .3f, 0f),       // dusk
             new DayLook(Night, .16f, .85f, 1f, 1f, 0f, 0f),                                  // 21:30
         };
+
+        // Where the sun (or the moon) stands at each key hour, as the light's
+        // pitch and yaw. The game camera starts looking along yaw 20: at
+        // sunrise the sun is low behind the tree, so the crown glows against
+        // a bright sky; by day it is high behind the player and lights the
+        // fruit; in the evening it is low on the right, with long shadows;
+        // at night the moon stands high behind the tree.
+        private static readonly Vector2[] SunAngles =
+        {
+            new Vector2(38f, -125f),  // night: the moon
+            new Vector2(38f, -125f),  // 4:30
+            new Vector2(6f, 172f),    // first light
+            new Vector2(14f, 168f),   // sunrise, behind the tree
+            new Vector2(30f, -150f),  // morning
+            new Vector2(43f, -32f),   // day
+            new Vector2(40f, -40f),   // 17:30
+            new Vector2(13f, -80f),   // golden hour, from the right
+            new Vector2(4f, -95f),    // dusk
+            new Vector2(38f, -125f),  // 21:30
+        };
+
+        /// <summary>The sun's pitch and yaw at any hour, eased between the key hours.</summary>
+        public static Vector2 SunAt(float hour)
+        {
+            hour = Mathf.Repeat(hour, 24f);
+            int count = Hours.Length;
+            for (int i = 0; i < count; i++)
+            {
+                float start = Hours[i];
+                float end = i + 1 < count ? Hours[i + 1] : 24f + Hours[0];
+                if (hour < start || hour >= end) continue;
+                float t = Mathf.SmoothStep(0f, 1f, (hour - start) / (end - start));
+                Vector2 from = SunAngles[i], to = SunAngles[(i + 1) % count];
+                return new Vector2(Mathf.Lerp(from.x, to.x, t), Mathf.LerpAngle(from.y, to.y, t));
+            }
+            return SunAngles[0];
+        }
 
         /// <summary>The look of any hour (0-24, wraps), eased between the key hours.</summary>
         public static DayLook LookAt(float hour)
@@ -137,6 +174,7 @@ namespace FruitTree
         private DayLook shown;
         private Color appliedTint = Color.clear;
         private float appliedSun = -1f, appliedFog = -1f, swarmYaw = float.NaN;
+        private Vector2 shownSunAngles, appliedSunAngles = new Vector2(-999f, -999f);
         private float? appliedOverride;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -180,6 +218,7 @@ namespace FruitTree
             // Open on the hour itself, not a slide from noon.
             appliedOverride = OverrideHour;
             shown = LookAt(NowHour);
+            shownSunAngles = SunAt(NowHour);
             Apply(true);
         }
 
@@ -191,6 +230,10 @@ namespace FruitTree
             appliedOverride = OverrideHour;
             shown = jump ? target :
                 DayLook.Lerp(shown, target, 1f - Mathf.Exp(-Time.unscaledDeltaTime / BlendSeconds * 3f));
+            Vector2 sunTarget = SunAt(NowHour);
+            float glide = 1f - Mathf.Exp(-Time.unscaledDeltaTime / BlendSeconds * 3f);
+            shownSunAngles = jump ? sunTarget : new Vector2(Mathf.Lerp(shownSunAngles.x, sunTarget.x, glide),
+                Mathf.LerpAngle(shownSunAngles.y, sunTarget.y, glide));
             Apply(jump);
         }
 
@@ -213,8 +256,10 @@ namespace FruitTree
         private void Apply(bool force)
         {
             Current = shown;
-            if (environment != null && (force || Changed()))
+            if (environment != null && (force || Changed() || SunMoved()))
             {
+                appliedSunAngles = shownSunAngles;
+                environment.SetSunAngles(shownSunAngles);
                 appliedTint = shown.Tint;
                 appliedSun = shown.SunScale;
                 appliedFog = shown.FogScale;
@@ -231,6 +276,10 @@ namespace FruitTree
             }
             UpdateCrickets(shown.Crickets * (1f - rain * .7f));
         }
+
+        private bool SunMoved() =>
+            Mathf.Abs(appliedSunAngles.x - shownSunAngles.x) > .05f ||
+            Mathf.Abs(Mathf.DeltaAngle(appliedSunAngles.y, shownSunAngles.y)) > .05f;
 
         private bool Changed()
         {

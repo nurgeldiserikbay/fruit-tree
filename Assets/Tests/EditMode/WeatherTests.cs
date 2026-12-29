@@ -32,6 +32,42 @@ namespace FruitTree.Tests
         }
 
         [Test]
+        public void EachThemeKeepsTheRulesAndHasItsOwnClimate()
+        {
+            foreach (EnvironmentTheme theme in System.Enum.GetValues(typeof(EnvironmentTheme)))
+            {
+                foreach (WeatherKind current in System.Enum.GetValues(typeof(WeatherKind)))
+                {
+                    for (int step = 0; step < 500; step++)
+                    {
+                        double roll = step / 500.0;
+                        WeatherKind next = WeatherController.PickNext(current, roll, theme);
+                        Assert.AreNotEqual(current, next);
+                        if (next == WeatherKind.Storm)
+                            Assert.That(current == WeatherKind.Cloudy || current == WeatherKind.Rain);
+                        Assert.AreNotEqual(current, WeatherController.PickForNewTree(current, roll, theme));
+                    }
+                }
+                for (int step = 0; step < 500; step++)
+                {
+                    WeatherKind first = WeatherController.PickInitial(step / 500.0, theme);
+                    Assert.AreNotEqual(WeatherKind.Rain, first);
+                    Assert.AreNotEqual(WeatherKind.Storm, first);
+                }
+            }
+            Assert.Greater(MistShare(EnvironmentTheme.JapaneseGarden), MistShare(EnvironmentTheme.EveningGarden));
+            Assert.Greater(MistShare(EnvironmentTheme.Lakeside), MistShare(EnvironmentTheme.CityPark));
+        }
+
+        private static int MistShare(EnvironmentTheme theme)
+        {
+            int mist = 0;
+            for (int step = 0; step < 1000; step++)
+                if (WeatherController.PickInitial(step / 1000.0, theme) == WeatherKind.Mist) mist++;
+            return mist;
+        }
+
+        [Test]
         public void BirdsAreSilentDuringRain()
         {
             Assert.IsTrue(WeatherLook.For(WeatherKind.Clear).HasBirds);

@@ -20,6 +20,10 @@ namespace FruitTree
         private Material skyMaterial;
         private Mesh sceneryMesh;
         private readonly Mesh[] themeMeshes = new Mesh[EnvironmentThemes.Count];
+        // Soft trees a little way off, one merged mesh per theme, built on first visit.
+        private readonly Mesh[] orchardMeshes = new Mesh[EnvironmentThemes.Count];
+        private MeshFilter orchardFilter;
+        private Material orchardMaterial;
         public event Action<EnvironmentTheme> ThemeChanged;
         private MeshFilter sceneryFilter;
         private int treeIndex;
@@ -99,6 +103,18 @@ namespace FruitTree
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             renderer.receiveShadows = false;
 
+            orchardMaterial = new Material(shader) { name = "Distant Orchard" };
+            if (orchardMaterial.HasProperty("_Wind")) orchardMaterial.SetFloat("_Wind", DistantOrchard.Wind);
+            if (orchardMaterial.HasProperty("_AmbientLight")) orchardMaterial.SetFloat("_AmbientLight", .7f);
+            if (orchardMaterial.HasProperty("_Cull")) orchardMaterial.SetFloat("_Cull", 0f);
+            var orchard = new GameObject("Distant Orchard", typeof(MeshFilter), typeof(MeshRenderer));
+            orchard.transform.SetParent(transform, false);
+            orchardFilter = orchard.GetComponent<MeshFilter>();
+            var orchardRenderer = orchard.GetComponent<MeshRenderer>();
+            orchardRenderer.sharedMaterial = orchardMaterial;
+            orchardRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            orchardRenderer.receiveShadows = false;
+
             int stored = PlayerPrefs.GetInt(PreferenceKey, -1);
             overrideIndex = EnvironmentThemes.IsValid(stored) ? stored : -1;
             // GroundGenerator.Awake may not have run yet: wait until all Awake
@@ -145,6 +161,12 @@ namespace FruitTree
         // Time of day from the phone clock, layered with the weather.
         private Color dayTint = Color.white;
         private float daySun = 1f, dayFog = 1f;
+
+        /// <summary>Turns the sun (pitch, yaw in degrees) to where the hour puts it.</summary>
+        public void SetSunAngles(Vector2 angles)
+        {
+            if (sun != null) sun.transform.rotation = Quaternion.Euler(angles.x, angles.y, 0f);
+        }
 
         /// <summary>Applies the light of the hour (night, dawn, golden evening) without rebuilding anything.</summary>
         public void SetTimeOfDayLook(Color tint, float sunScale, float fogScale)
@@ -274,6 +296,9 @@ namespace FruitTree
                 themeMeshes[index] = CreateSceneryMesh(theme);
             sceneryMesh = themeMeshes[index];
             if (sceneryFilter != null) sceneryFilter.sharedMesh = sceneryMesh;
+            if (orchardMeshes[index] == null)
+                orchardMeshes[index] = DistantOrchard.Create(theme);
+            if (orchardFilter != null) orchardFilter.sharedMesh = orchardMeshes[index];
             ThemeChanged?.Invoke(theme);
         }
 
@@ -336,9 +361,22 @@ namespace FruitTree
         {
             // Never past 33 m: the ground mesh edge must stay hidden in any weather.
             float factor = FogFactor(weatherFog, dayFog);
-            RenderSettings.fogStartDistance = Mathf.Min(30f, 16f * factor);
-            RenderSettings.fogEndDistance = Mathf.Min(33f, 33f * factor);
+            RenderSettings.fogStartDistance = FogStart(factor, weatherVeil);
+            RenderSettings.fogEndDistance = FogEnd(factor);
         }
+
+        /// <summary>
+        /// Where the fog begins. A veil of mist reaches in to the tree itself, so
+        /// its far side softens and the garden behind fades to pale shapes.
+        /// </summary>
+        public static float FogStart(float factor, float veil) =>
+            Mathf.Min(30f, 16f * factor) * (1f - .55f * Mathf.Clamp01(veil));
+
+        /// <summary>
+        /// Where the fog is whole: never past 33 m, and never so close that the
+        /// fruit on the far side of the crown is lost in a misty dawn.
+        /// </summary>
+        public static float FogEnd(float factor) => Mathf.Clamp(33f * factor, 15f, 33f);
 
         // Textured ground for the theme; the old low-poly landmarks stay hidden.
         private void ApplyPhotoScene(EnvironmentTheme theme)
@@ -587,6 +625,18 @@ namespace FruitTree
                 themeMeshes[i] = null;
             }
             sceneryMesh = null;
+            for (int i = 0; i < orchardMeshes.Length; i++)
+            {
+                if (orchardMeshes[i] == null) continue;
+                if (Application.isPlaying) Destroy(orchardMeshes[i]);
+                else DestroyImmediate(orchardMeshes[i]);
+                orchardMeshes[i] = null;
+            }
+            if (orchardMaterial != null)
+            {
+                if (Application.isPlaying) Destroy(orchardMaterial);
+                else DestroyImmediate(orchardMaterial);
+            }
             if (sceneryMaterial != null)
             {
                 if (Application.isPlaying) Destroy(sceneryMaterial);

@@ -50,7 +50,7 @@ namespace FruitTree.Tests
             Assert.Less(orange.PhotoCrownBase, pear.PhotoCrownBase, "Citrus crowns start low.");
             Assert.AreEqual(3, FruitSpeciesProfile.Get("pomegranate").PhotoStems);
             foreach (var level in OrchardGameController.LevelDefinitions)
-                Assert.IsNotNull(Resources.Load<Texture2D>("TreeTextures/Leaves/" + level.SpeciesId),
+                Assert.IsNotNull(LeafTexture.For(level.SpeciesId),
                     level.SpeciesId + " needs its own leaf shape");
         }
     }

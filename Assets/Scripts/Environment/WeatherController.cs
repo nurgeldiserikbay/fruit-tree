@@ -56,6 +56,7 @@ namespace FruitTree
         private const int RainDrops = 1100, BirdSongs = 5;
 
         private EnvironmentController environment;
+        private EnvironmentTheme? Theme => environment != null ? environment.CurrentTheme : (EnvironmentTheme?)null;
         private OrchardAudio orchardAudio;
         private System.Random random;
         private WeatherLook fromLook, toLook;
@@ -109,7 +110,7 @@ namespace FruitTree
 
             // A session opens on a gentle sky, or on the weather the player chose.
             Chosen = SavedChoice;
-            ForceWeather(Chosen ?? PickInitial(random.NextDouble()));
+            ForceWeather(Chosen ?? PickInitial(random.NextDouble(), Theme));
             remaining = Between(MinimumDuration, MaximumDuration);
             nextBird = Between(1f, 3f);
             // Every tree the player moves to brings its own weather.
@@ -120,7 +121,7 @@ namespace FruitTree
         private void OnTreeDisplayed()
         {
             if (random == null || Chosen != null) return;
-            StartBlendTo(PickForNewTree(Current, random.NextDouble()), NewTreeBlendSeconds);
+            StartBlendTo(PickForNewTree(Current, random.NextDouble(), Theme), NewTreeBlendSeconds);
         }
 
         /// <summary>Calm panel: "AUTO" (-1) or a WeatherKind the player keeps.</summary>
@@ -150,12 +151,12 @@ namespace FruitTree
             else remaining = Between(MinimumDuration, MaximumDuration);
         }
 
-        /// <summary>Random weather for a newly opened tree; always different from now.</summary>
-        public static WeatherKind PickForNewTree(WeatherKind current, double roll)
+        /// <summary>Random weather for a newly opened tree, suited to its theme; always different from now.</summary>
+        public static WeatherKind PickForNewTree(WeatherKind current, double roll, EnvironmentTheme? theme = null)
         {
-            WeatherKind pick = roll < .34 ? WeatherKind.Clear : roll < .54 ? WeatherKind.Mist :
-                roll < .74 ? WeatherKind.Cloudy : roll < .92 ? WeatherKind.Rain : WeatherKind.Storm;
-            return pick != current ? pick : PickNext(current, roll);
+            var weights = new[] { .34f, .2f, .2f, .18f, .08f };
+            weights[(int)current] = 0f;
+            return Pick(weights, theme, roll);
         }
 
         private AudioSource NewSource(bool loop)
@@ -207,7 +208,7 @@ namespace FruitTree
 
         private void BeginNext()
         {
-            StartBlendTo(PickNext(Current, random.NextDouble()), BlendSeconds);
+            StartBlendTo(PickNext(Current, random.NextDouble(), Theme), BlendSeconds);
         }
 
         private void StartBlendTo(WeatherKind kind, float seconds)
@@ -359,31 +360,63 @@ namespace FruitTree
                 Mathf.Lerp(from.Veil, to.Veil, t));
         }
 
-        public static WeatherKind PickInitial(double roll)
+        /// <summary>
+        /// How readily each weather (Clear, Mist, Cloudy, Rain, Storm) comes to a
+        /// theme, 1 being the meadow's: mist and soft rain in the Japanese and
+        /// Chinese gardens, morning mist on the lake, clear skies for the evening
+        /// garden, more cloud over the city.
+        /// </summary>
+        public static float[] Climate(EnvironmentTheme theme)
         {
-            return roll < .5 ? WeatherKind.Clear : roll < .78 ? WeatherKind.Mist : WeatherKind.Cloudy;
-        }
-
-        /// <summary>Weather drifts naturally: storms only grow out of clouds or rain.</summary>
-        public static WeatherKind PickNext(WeatherKind current, double roll)
-        {
-            switch (current)
+            switch (theme)
             {
-                case WeatherKind.Clear:
-                    return roll < .3 ? WeatherKind.Mist : WeatherKind.Cloudy;
-                case WeatherKind.Mist:
-                    return roll < .45 ? WeatherKind.Clear :
-                        roll < .85 ? WeatherKind.Cloudy : WeatherKind.Rain;
-                case WeatherKind.Cloudy:
-                    return roll < .3 ? WeatherKind.Clear : roll < .45 ? WeatherKind.Mist :
-                        roll < .85 ? WeatherKind.Rain : WeatherKind.Storm;
-                case WeatherKind.Rain:
-                    return roll < .45 ? WeatherKind.Cloudy : roll < .65 ? WeatherKind.Mist :
-                        roll < .9 ? WeatherKind.Storm : WeatherKind.Clear;
-                default:
-                    return roll < .6 ? WeatherKind.Rain : WeatherKind.Cloudy;
+                case EnvironmentTheme.Park: return new[] { 1.2f, .7f, 1f, 1f, .8f };
+                case EnvironmentTheme.CityPark: return new[] { 1f, .5f, 1.4f, 1.2f, .8f };
+                case EnvironmentTheme.Mountains: return new[] { 1.1f, 1.2f, 1.2f, .8f, 1f };
+                case EnvironmentTheme.JapaneseGarden: return new[] { .8f, 1.6f, .9f, 1.4f, .6f };
+                case EnvironmentTheme.ChineseGarden: return new[] { .8f, 1.8f, .9f, 1.1f, .6f };
+                case EnvironmentTheme.Lakeside: return new[] { 1f, 1.6f, .9f, .9f, .7f };
+                case EnvironmentTheme.EveningGarden: return new[] { 1.6f, .6f, .9f, .5f, .4f };
+                default: return new[] { 1f, 1f, 1f, 1f, 1f };
             }
         }
+
+        // Where the weather goes next from each weather, in WeatherKind order:
+        // never the same again, and storms only out of clouds or rain.
+        private static readonly float[][] Drift =
+        {
+            new[] { 0f, .3f, .7f, 0f, 0f },      // from clear
+            new[] { .45f, 0f, .4f, .15f, 0f },   // from mist
+            new[] { .3f, .15f, 0f, .4f, .15f },  // from clouds
+            new[] { .1f, .2f, .45f, 0f, .25f },  // from rain
+            new[] { 0f, 0f, .4f, .6f, 0f },      // from a storm
+        };
+
+        private static WeatherKind Pick(float[] weights, EnvironmentTheme? theme, double roll)
+        {
+            float[] climate = theme.HasValue ? Climate(theme.Value) : null;
+            float total = 0f;
+            for (int i = 0; i < weights.Length; i++) total += weights[i] * (climate != null ? climate[i] : 1f);
+            double at = roll * total, sum = 0;
+            int last = 0;
+            for (int i = 0; i < weights.Length; i++)
+            {
+                float weight = weights[i] * (climate != null ? climate[i] : 1f);
+                if (weight <= 0f) continue;
+                last = i;
+                sum += weight;
+                if (at < sum) return (WeatherKind)i;
+            }
+            return (WeatherKind)last;
+        }
+
+        /// <summary>A session opens on a gentle sky (never rain or a storm), suited to the theme.</summary>
+        public static WeatherKind PickInitial(double roll, EnvironmentTheme? theme = null) =>
+            Pick(new[] { .5f, .28f, .22f, 0f, 0f }, theme, roll);
+
+        /// <summary>Weather drifts naturally: storms only grow out of clouds or rain.</summary>
+        public static WeatherKind PickNext(WeatherKind current, double roll, EnvironmentTheme? theme = null) =>
+            Pick(Drift[(int)current], theme, roll);
 
         public const float FlashSeconds = .42f;
 

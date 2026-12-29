@@ -147,17 +147,9 @@ namespace FruitTree
 
         private Texture2D LoadLeafArt()
         {
-            // Photographic foliage already includes green pigment. Multiplying
-            // it by the procedural green vertex tint makes it muddy/dark.
-            // Resolve the optional artwork once before building any leaves.
-            Texture2D leafArt = Resources.Load<Texture2D>(
-                "TreeTextures/Leaves/" + speciesId);
-            if (leafArt == null)
-                leafArt = Resources.Load<Texture2D>("TreeTextures/Leaves/Default");
-            // Every species shares the real photo leaf, tinted to its own green.
-            if (leafArt == null)
-                leafArt = Resources.Load<Texture2D>("TreeTextures/Leaves/apple");
-            return leafArt;
+            // The species' own painted leaf, already in its green: a clean
+            // outline and colour instead of a dull, cut-out photo.
+            return LeafTexture.For(speciesId);
         }
 
         private Material CreateBarkMaterial()
@@ -179,7 +171,7 @@ namespace FruitTree
             if (leafMaterial.HasProperty("_PickSpringAmount")) leafMaterial.SetFloat("_PickSpringAmount", 1f);
             if (leafMaterial.HasProperty("_Wind"))
                 leafMaterial.SetFloat("_Wind", ReducedMotion ? .008f : .045f);
-            if (leafMaterial.HasProperty("_AmbientLight")) leafMaterial.SetFloat("_AmbientLight", .72f);
+            if (leafMaterial.HasProperty("_AmbientLight")) leafMaterial.SetFloat("_AmbientLight", .5f);
             if (leafMaterial.HasProperty("_LeafTranslucency"))
                 leafMaterial.SetFloat("_LeafTranslucency", .28f);
             if (leafMaterial.HasProperty("_Cull")) leafMaterial.SetFloat("_Cull", 0f);
@@ -222,7 +214,7 @@ namespace FruitTree
             Vector3 trunkTop = new Vector3(.04f, profile.TrunkHeight, -.025f);
             wood.BranchCurve(
                 new[] { trunkBase, trunkLow, trunkMid, trunkTop },
-                new[] { .33f, .27f, .19f, .035f }, brown);
+                new[] { .40f, .29f, .19f, .035f }, brown);
             // A bush-like species sends up extra stems that lean out into the crown.
             for (int stem = 1; stem < profile.PhotoStems && texturedLeaves; stem++)
             {
@@ -243,9 +235,9 @@ namespace FruitTree
                 Vector3 outward = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
                 // Photo bark: broad flares that sink into the soil instead of spikes.
                 if (photoBark)
-                    wood.Branch(trunkBase + Vector3.up * .20f + outward * .16f,
-                        outward * (.47f + root * .025f) + Vector3.down * .13f,
-                        .15f, .06f, brown);
+                    wood.Branch(trunkBase + Vector3.up * .27f + outward * .19f,
+                        outward * (.55f + root * .03f) + Vector3.down * .2f,
+                        .19f, .05f, brown);
                 else
                     wood.Branch(trunkBase + Vector3.up * .31f + outward * .22f,
                         outward * (.42f + root * .025f) + Vector3.down * .047f,
@@ -513,7 +505,7 @@ namespace FruitTree
                 // apples, lemons and plums unnaturally dark or oversaturated.
                 // The generated fallback keeps its established colored tint.
                 if (fruitArt != null && appleMaterial.HasProperty("_Color"))
-                    appleMaterial.SetColor("_Color", Color.white);
+                    appleMaterial.SetColor("_Color", FruitSpeciesProfile.Get(speciesId).PhotoPeelTint);
             }
             // Just three shared skin variants per species: natural color variation
             // without allocating an individual material for every fruit.
