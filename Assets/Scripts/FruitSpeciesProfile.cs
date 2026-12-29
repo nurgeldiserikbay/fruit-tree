@@ -231,11 +231,26 @@ namespace FruitTree
         public Color DisplayColor => Id == "apple" ? new Color(.80f, .16f, .13f) :
             FruitColor * PhotoFruitTint;
 
-        /// <summary>Fruit size relative to the old prototype, in scale with the larger crown.</summary>
-        public float PhotoFruitSize => Id == "cherry" ? .62f : Id == "apricot" ? .52f :
-            Id == "pear" ? .42f :
-            Id == "orange" || Id == "pomegranate" ? .46f :
-            Id == "lemon" || Id == "mandarin" ? .44f : .5f;
+        /// <summary>
+        /// Fruit width on the photo tree, in metres. The species keep their
+        /// true proportions (a cherry is far smaller than an apple, an apricot
+        /// or a plum about half way), all a little larger than life so that
+        /// small fruit still shows against the oversized picture-book leaves.
+        /// </summary>
+        public float PhotoFruitWidth => Id == "cherry" ? .05f :
+            Id == "apricot" || Id == "plum" ? .07f : Id == "lemon" ? .085f :
+            Id == "mandarin" ? .09f : Id == "pear" ? .10f : Id == "peach" ? .105f :
+            Id == "orange" ? .11f : Id == "pomegranate" ? .12f : .115f;
+
+        /// <summary>
+        /// Fruit stalk in metres: long and thin on cherries, short on apples
+        /// and pears, next to nothing on stone fruit, citrus and pomegranates.
+        /// </summary>
+        public float StalkLength => Id == "cherry" ? .045f : Id == "pear" ? .035f :
+            Id == "apple" ? .025f : Id == "plum" ? .015f : IsCitrus ? .012f : .008f;
+
+        /// <summary>Stalk thickness in metres.</summary>
+        public float StalkWidth => Id == "cherry" ? .0035f : .005f;
 
         /// <summary>Tints the shared photo leaf toward this species' foliage colour.</summary>
         public Color PhotoLeafTint

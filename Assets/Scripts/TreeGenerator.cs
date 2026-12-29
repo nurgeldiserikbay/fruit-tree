@@ -207,7 +207,7 @@ namespace FruitTree
             bool texturedLeaves = leafArt != null;
             var wood = new ProceduralMesh();
             var foliage = new ProceduralMesh();
-            var fruitAnchors = new List<Vector3>();
+            var fruitAnchors = new List<FruitAnchor>();
             // Photographic bark already contains its colour; the darker
             // procedural tint would multiply it into a near-black trunk.
             bool photoBark = Resources.Load<Texture2D>("TreeTextures/Bark") != null;
@@ -358,9 +358,9 @@ namespace FruitTree
                         float along = .36f + clusterIndex * .29f;
                         // Alternate cluster height to avoid flat rows of
                         // leaf cards on every secondary shoot.
-                        Vector3 center = Vector3.Lerp(start, end, along) +
-                            Vector3.up * Between(-.13f, .21f);
-                        fruitAnchors.Add(center);
+                        Vector3 onTwig = Vector3.Lerp(start, end, along);
+                        Vector3 center = onTwig + Vector3.up * Between(-.13f, .21f);
+                        fruitAnchors.Add(new FruitAnchor { Clump = center, Twig = onTwig });
                         // Painted crown: a whole clump shares one tone, and a few
                         // clumps stay bare so the limbs and the sky show between them.
                         // Both come from noise, not the seeded random, so every fruit
@@ -452,8 +452,8 @@ namespace FruitTree
             if (photoTree)
             {
                 fruitAnchors.Sort((left, right) =>
-                    (right - crownCenter).sqrMagnitude.CompareTo(
-                        (left - crownCenter).sqrMagnitude));
+                    (right.Clump - crownCenter).sqrMagnitude.CompareTo(
+                        (left.Clump - crownCenter).sqrMagnitude));
                 int keep = Mathf.Max(appleCount, Mathf.CeilToInt(fruitAnchors.Count * .55f));
                 if (keep < fruitAnchors.Count)
                     fruitAnchors.RemoveRange(keep, fruitAnchors.Count - keep);
@@ -462,15 +462,29 @@ namespace FruitTree
             for (int i = fruitAnchors.Count - 1; i > 0; i--)
             {
                 int index = random.Next(i + 1);
-                Vector3 swap = fruitAnchors[i];
+                FruitAnchor swap = fruitAnchors[i];
                 fruitAnchors[i] = fruitAnchors[index];
                 fruitAnchors[index] = swap;
+            }
+            Mesh appleMesh = Track(profile.CreateFruitMesh());
+            // Every fruit's place is settled before the wood is built: each one
+            // grows from its own short spur, and the spurs are part of the wood.
+            var hangs = new FruitHang[appleCount];
+            for (int i = 0; i < appleCount; i++)
+            {
+                FruitAnchor anchor = fruitAnchors[i * fruitAnchors.Count / appleCount];
+                // Seven draws per fruit, in the order they have always been taken.
+                float reach = Between(.19f, .26f);
+                float swing = Between(-.05f, .05f), lift = Between(-.05f, .05f);
+                float size = Between(profile.FruitScaleLow, profile.FruitScaleHigh);
+                float tiltX = Between(-10, 10), yaw = Between(0, 360), tiltZ = Between(-10, 10);
+                hangs[i] = HangFruit(anchor.Twig, reach, swing, lift, size, tiltX, yaw, tiltZ,
+                    profile, appleMesh, wood, branchColor);
             }
             Mesh woodMesh = Track(wood.Build("Wood"));
             if (photoBark) GrowMoss(woodMesh);
             MakeMeshObject("Merged Wood", woodMesh, CreateBarkMaterial());
             MakeMeshObject("Merged Leaves", Track(foliage.Build("Leaves")), CreateLeafMaterial(leafArt));
-            Mesh appleMesh = Track(profile.CreateFruitMesh());
             Color fruitColor = photoTree ? profile.FruitColor * profile.PhotoFruitTint :
                 profile.FruitColor;
             // Different peels reflect light differently. Apples and cherries
@@ -519,48 +533,33 @@ namespace FruitTree
             Material stemMaterial = Track(LitMaterial("Stem", new Color(.28f,.19f,.095f), .12f));
             for (int i = 0; i < appleCount; i++)
             {
-                Vector3 attachment = fruitAnchors[i * fruitAnchors.Count / appleCount];
-                Vector3 outward = new Vector3(attachment.x, 0f, attachment.z).normalized;
-                if (photoTree) attachment += outward * .16f;
-                // Smaller fruit tuck underneath twig ends and leaves rather than
-                // sitting like large red spheres on the outside of the crown.
-                Vector3 at = attachment + Vector3.down * Between(.19f, .26f) *
-                    (photoTree ? .6f : 1f) +
-                    outward * (i % 4 == 0 ? .025f : .105f) +
-                    new Vector3(Between(-.05f, .05f), 0f, Between(-.05f, .05f));
+                FruitHang hang = hangs[i];
                 var fruit = MakeMeshObject(speciesId + " " + (i + 1), appleMesh,
                     skins[i % skins.Length]);
-                fruit.transform.localPosition = at;
-                // Gentle size variety with ~30% smaller apples than the early prototype.
-                float photoFruitSize = photoTree ? profile.PhotoFruitSize * .85f : 1f;
-                float fruitScale = Between(profile.FruitScaleLow, profile.FruitScaleHigh) *
-                    photoFruitSize;
-                fruit.transform.localScale = Vector3.one * fruitScale;
-                fruit.transform.localRotation = Quaternion.Euler(Between(-10, 10), Between(0, 360), Between(-10, 10));
-                // Smaller art keeps the same finger-sized tap target.
-                fruit.AddComponent<SphereCollider>().radius = profile.HitRadius / photoFruitSize;
+                fruit.transform.localPosition = hang.Position;
+                fruit.transform.localRotation = hang.Rotation;
+                fruit.transform.localScale = Vector3.one * hang.Scale;
+                // However small the fruit, the tap target stays finger-sized.
+                fruit.AddComponent<SphereCollider>().radius = hang.TapRadius / hang.Scale;
                 var component = fruit.AddComponent<Apple>();
                 component.Initialize(i);
                 component.Harvested += OnHarvest;
                 apples.Add(component);
 
+                // The stalk leaves with the fruit when it is picked; the spur stays.
+                // Worked out in the fruit's own space, so it meets the spur tip
+                // whatever the tree's own position, turn or scale.
                 var stem = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
                 stem.name = "Stem";
                 stem.transform.SetParent(fruit.transform, false);
-                // Attach the end of the stem to the exact twig anchor, rather than
-                // letting apples appear to float when viewed from behind.
-                Vector3 top = fruit.transform.TransformPoint(new Vector3(0f,
-                    appleMesh.bounds.max.y, 0f));
-                Vector3 twig = transform.TransformPoint(attachment);
-                Vector3 axis = twig - top;
-                stem.transform.position = (top + twig) * .5f;
-                stem.transform.rotation = Quaternion.FromToRotation(Vector3.up, axis.normalized);
-                // The stem is a child of a scaled fruit. Compensate for that
-                // parent scale so its world-space ends actually meet the twig.
-                float inverseFruitScale = 1f / fruitScale;
-                stem.transform.localScale = new Vector3(.012f * inverseFruitScale,
-                    axis.magnitude * .5f * inverseFruitScale,
-                    .012f * inverseFruitScale);
+                Vector3 socket = new Vector3(0f, appleMesh.bounds.max.y, 0f);
+                Vector3 tip = Quaternion.Inverse(hang.Rotation) *
+                    (hang.StalkTop - hang.Position) / hang.Scale;
+                Vector3 axis = tip - socket;
+                stem.transform.localPosition = (socket + tip) * .5f;
+                stem.transform.localRotation = Quaternion.FromToRotation(Vector3.up, axis);
+                float width = profile.StalkWidth / hang.Scale;
+                stem.transform.localScale = new Vector3(width, axis.magnitude * .5f, width);
                 stem.GetComponent<Renderer>().sharedMaterial = stemMaterial;
                 if (Application.isPlaying) Destroy(stem.GetComponent<Collider>());
                 else DestroyImmediate(stem.GetComponent<Collider>());
@@ -798,6 +797,58 @@ namespace FruitTree
                 colors[i] = Color.Lerp(c, new Color(c.r * Moss.r, c.g * Moss.g, c.b * Moss.b, c.a), amount);
             }
             mesh.colors = colors;
+        }
+
+        // Where a fruit may hang: the leaf clump it belongs to (to pick the
+        // outer, visible fruit) and the point on the twig's wood it grows from.
+        private struct FruitAnchor
+        {
+            public Vector3 Clump, Twig;
+        }
+
+        private struct FruitHang
+        {
+            public Vector3 Position, StalkTop;
+            public Quaternion Rotation;
+            public float Scale, TapRadius;
+        }
+
+        /// <summary>
+        /// A short fruiting spur leaves the twig outward, rises a little and
+        /// bows under its fruit; the fruit hangs straight down from the spur's
+        /// tip on a stalk of its species' length. Real fruit hangs like this,
+        /// close to the wood, not at the end of a long pin out in the air.
+        /// </summary>
+        private static FruitHang HangFruit(Vector3 twig, float reach, float swing, float lift,
+            float size, float tiltX, float yaw, float tiltZ,
+            FruitSpeciesProfile profile, Mesh fruitMesh, ProceduralMesh wood, Color bark)
+        {
+            Vector3 outward = new Vector3(twig.x, 0f, twig.z);
+            outward = outward.sqrMagnitude > 1e-4f ? outward.normalized : Vector3.forward;
+            Vector3 side = Vector3.Cross(Vector3.up, outward);
+            float length = Mathf.Lerp(.15f, .23f, Mathf.InverseLerp(.19f, .26f, reach));
+            Vector3 heading = (outward + side * (swing * 6f)).normalized;
+            Vector3 bend = twig + heading * (length * .55f) + Vector3.up * (length * .14f + lift * .4f);
+            Vector3 tip = twig + heading * length + Vector3.up * (lift - length * .06f);
+            wood.BranchCurve(new[] { twig, bend, tip }, new[] { .008f, .006f, .0045f }, bark);
+
+            // Hanging nearly plumb, as weight pulls it.
+            Vector3 down = new Vector3(Mathf.Sin(tiltX * Mathf.Deg2Rad) * .6f, -1f,
+                Mathf.Sin(tiltZ * Mathf.Deg2Rad) * .6f).normalized;
+            float variety = size / ((profile.FruitScaleLow + profile.FruitScaleHigh) * .5f);
+            float scale = profile.PhotoFruitWidth / fruitMesh.bounds.size.x * variety;
+            Quaternion turn = Quaternion.FromToRotation(Vector3.up, -down) *
+                Quaternion.Euler(0f, yaw, 0f);
+            Vector3 socket = tip + down * profile.StalkLength;
+            return new FruitHang
+            {
+                StalkTop = tip,
+                Rotation = turn,
+                Scale = scale,
+                Position = socket - turn * Vector3.up * (fruitMesh.bounds.max.y * scale),
+                // The same tap target as before the fruit took its true size.
+                TapRadius = profile.HitRadius * size,
+            };
         }
 
         private float Between(float min, float max) => min + (float)random.NextDouble() * (max - min);

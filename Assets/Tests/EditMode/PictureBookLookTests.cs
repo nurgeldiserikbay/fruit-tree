@@ -128,6 +128,44 @@ namespace FruitTree.Tests
         }
 
         [Test]
+        public void FruitHangsOnShortStalksAtTrueToSpeciesSizes()
+        {
+            float WidthOf(string id)
+            {
+                var root = new GameObject("Hanging " + id);
+                try
+                {
+                    var tree = root.AddComponent<TreeGenerator>();
+                    tree.SetAutomaticGeneration(false);
+                    tree.Configure(id, 30, 122);
+                    float width = 0f;
+                    foreach (Apple fruit in tree.Apples)
+                    {
+                        float scale = fruit.transform.lossyScale.x;
+                        Mesh mesh = fruit.GetComponent<MeshFilter>().sharedMesh;
+                        width += mesh.bounds.size.x * scale;
+                        Transform stalk = fruit.transform.Find("Stem");
+                        float length = stalk.lossyScale.y * 2f;
+                        Assert.That(length, Is.InRange(.004f, .05f), id + ": a stalk, not a pin into the air");
+                        // The stalk rises from the top of the fruit: the fruit hangs below it.
+                        Vector3 up = (stalk.position - fruit.transform.position).normalized;
+                        Assert.Greater(up.y, .9f, id + " hangs nearly plumb");
+                        Assert.Greater(fruit.GetComponent<SphereCollider>().radius * scale, .09f,
+                            id + ": still easy to tap");
+                    }
+                    return width / tree.Apples.Count;
+                }
+                finally { Object.DestroyImmediate(root); }
+            }
+            float apple = WidthOf("apple"), cherry = WidthOf("cherry");
+            float apricot = WidthOf("apricot"), pomegranate = WidthOf("pomegranate");
+            Assert.Less(cherry, apple * .5f, "a cherry is far smaller than an apple");
+            Assert.Less(apricot, apple * .7f, "an apricot is about half way");
+            Assert.Greater(pomegranate, apricot * 1.5f);
+            Assert.That(apple, Is.InRange(.09f, .13f), "apples a little larger than life, not melons");
+        }
+
+        [Test]
         public void MossGreensSomeOfTheBarkButNotAll()
         {
             var root = new GameObject("Mossy Tree");

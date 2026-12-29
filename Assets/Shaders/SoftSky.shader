@@ -136,7 +136,7 @@ Shader "FruitTree/SoftSky"
                 // Magic: a soft warm glow on the side of the sky the sun is on.
                 float towardSun = saturate(dot(normalize(i.dir), _MagicSunDir.xyz));
                 sky.rgb += fixed3(1.0, .84, .58) * _WeatherTint.rgb *
-                    (pow(towardSun, 5.0) * .2 + pow(towardSun, 48.0) * .4) * _MagicLook * _MagicSunDir.w;
+                    (pow(towardSun, 5.0) * .16 + pow(towardSun, 48.0) * .2) * _MagicLook * _MagicSunDir.w;
                 return sky;
             }
             ENDCG

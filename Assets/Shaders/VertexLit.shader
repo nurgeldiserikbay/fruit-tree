@@ -128,13 +128,15 @@ Shader "FruitTree/VertexLit"
                         (1.0 - _AmbientLight) * saturate(leafLight) * float3(1.2, 1.02, .76);
                     float3 albedo = tex.rgb * i.color.rgb * (1.0 - _WeatherDim);
                     float3 magic = albedo * lit;
-                    // Edges glow gold, most of all with the sun behind them.
+                    // A faint gold edge, mostly with the sun behind. Kept narrow
+                    // and weak: thousands of edge-on leaf cards each catching a
+                    // bright rim read as glitter all over the crown.
                     float3 toEye = normalize(_WorldSpaceCameraPos - i.worldPos);
-                    float edge = pow(saturate(1.0 - abs(dot(n, toEye))), 2.0);
+                    float edge = pow(saturate(1.0 - abs(dot(n, toEye))), 3.0);
                     float behind = saturate(dot(-toEye, sun) * .5 + .5);
                     float leaf = step(.001, _LeafTranslucency);
-                    magic += float3(1.0, .8, .45) * edge * (.45 + .55 * behind) *
-                        lerp(.15, .7, leaf) * (1.0 - _WeatherDim) * (albedo + .15);
+                    magic += float3(1.0, .8, .45) * edge * (.2 + .8 * behind * behind) *
+                        lerp(.08, .3, leaf) * (1.0 - _WeatherDim) * (albedo + .05);
                     // Softer, lighter shadows and richer colour, as in a picture
                     // book; the night keeps most of its darkness.
                     float night = dot(_WeatherDim, float3(.333, .333, .333));

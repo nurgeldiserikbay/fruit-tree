@@ -7,14 +7,15 @@ namespace FruitTree
     /// The "magic" look, all switched by one value: warm light and golden
     /// leaf edges on the trees (VertexLit), a soft dreamy sky with a sun glow
     /// (SoftSky), light rays through the crown, motes drifting in the sun,
-    /// juicier fruit and a few sparks for every picked fruit. On by default
+    /// softer-skinned fruit and a few sparks for every picked fruit. Kept
+    /// quiet on purpose: a few soft lights, not a screen full of glints. On by default
     /// with GRAPHICS: HIGH; LOW keeps the plain look for slower phones.
     /// With it off nothing in the scene changes.
     /// </summary>
     public sealed class MagicAtmosphere : MonoBehaviour
     {
         public const string PrefKey = "FruitTree.MagicLook";
-        public const int ShaftCount = 7, MoteCount = 90, SparksPerPick = 14;
+        public const int ShaftCount = 5, MoteCount = 36, SparksPerPick = 14;
         public const float FadeSeconds = 1.5f, SparkSeconds = 1.3f, MoteFollowSeconds = 2.5f;
         private static readonly Color DayLeak = new Color(1f, .86f, .6f, 1f);
         private static readonly Color NightLeak = new Color(.55f, .65f, 1f, 1f);
@@ -25,7 +26,7 @@ namespace FruitTree
         private static readonly Color MoteColor = new Color(1f, .93f, .72f, .9f);
         private static readonly Color SparkColor = new Color(1f, .86f, .46f, 1f);
         private static readonly Color WarmSun = new Color(1.08f, .98f, .86f, 1f);
-        private static readonly Color JuicyFruit = new Color(1.1f, 1.05f, 1f, 1f);
+        private static readonly Color JuicyFruit = new Color(1.05f, 1.03f, 1f, 1f);
         private static int setting = -1;
 
         /// <summary>The look is on; remembered between sessions.</summary>
@@ -276,7 +277,7 @@ namespace FruitTree
                 // Brightest above the top left, falling softly down the view.
                 float fromCorner = new Vector2((x + .35f) * 1.3f, (y - .62f) * 1f).magnitude;
                 float top = Mathf.SmoothStep(0f, 1f, (y + .05f) / .6f);
-                return .22f * (1f - Mathf.SmoothStep(0f, 1f, fromCorner / .95f)) + .06f * top;
+                return .15f * (1f - Mathf.SmoothStep(0f, 1f, fromCorner / .95f)) + .03f * top;
             });
             vignetteMesh = BuildScreenMesh("Soft Corners", (x, y) =>
             {
@@ -448,7 +449,7 @@ namespace FruitTree
                     int v = row * 2 + side;
                     vertices[v] = new Vector3(side - .5f, -along[row], 0f);
                     uvs[v] = new Vector2(1f, side);
-                    colors[v] = new Color(ShaftColor.r, ShaftColor.g, ShaftColor.b, alpha[row] * .42f);
+                    colors[v] = new Color(ShaftColor.r, ShaftColor.g, ShaftColor.b, alpha[row] * .3f);
                 }
                 if (row == 0) continue;
                 int t = (row - 1) * 6, a = (row - 1) * 2;
@@ -467,12 +468,13 @@ namespace FruitTree
             {
                 moteMaterial = new Material(glowSource) { name = "Runtime Motes" };
                 moteMaterial.SetColor("_Color", MoteColor);
-                moteMaterial.SetVector("_Size", new Vector4(.1f, .1f, 0f, 0f));
+                // Few, small and steady: soft dust in the light, not twinkling glints.
+                moteMaterial.SetVector("_Size", new Vector4(.075f, .075f, 0f, 0f));
                 moteMaterial.SetFloat("_Drift", .6f);
                 moteMaterial.SetFloat("_Speed", .5f);
-                moteMaterial.SetFloat("_Blink", .3f);
-                moteMaterial.SetFloat("_Core", 1f);
-                moteMaterial.SetFloat("_Halo", 6f);
+                moteMaterial.SetFloat("_Blink", 0f);
+                moteMaterial.SetFloat("_Core", .6f);
+                moteMaterial.SetFloat("_Halo", 9f);
                 var go = new GameObject("Sun Motes", typeof(MeshFilter), typeof(MeshRenderer));
                 go.transform.SetParent(transform, false);
                 moteRenderer = go.GetComponent<MeshRenderer>();
@@ -597,7 +599,8 @@ namespace FruitTree
             return 1f - Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((age - .15f) / (SparkSeconds - .15f)));
         }
 
-        // Fruit a little brighter and glossier: the jewels of the tree.
+        // Fruit a little brighter, with a softer, broader sheen: a sharp
+        // white glint on every fruit read as noise across the crown.
         private void ApplyFruit()
         {
             fruitLevel = Level;
@@ -617,7 +620,7 @@ namespace FruitTree
                 juicy.a = pair.Value.color.a;
                 pair.Key.color = juicy;
                 if (pair.Key.HasProperty("_Glossiness"))
-                    pair.Key.SetFloat("_Glossiness", Mathf.Min(.85f, pair.Value.gloss + .14f * Level));
+                    pair.Key.SetFloat("_Glossiness", pair.Value.gloss * (1f - .3f * Level));
             }
         }
     }

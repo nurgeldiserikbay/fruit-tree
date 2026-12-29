@@ -1,5 +1,11 @@
 # Fruit Tree development state
 
+## Fewer glints; fruit at its true size, hanging from the wood (2026-12-29)
+
+- [x] The user found "too many needless glints" in the magic look. Toned down every source but kept the warm light: a soft, broad sheen on fruit instead of a white glint on each one (gloss x0.7 under the magic, was +0.14), 36 small steady motes (was 90 twinkling), 5 fainter rays (was 7), the light from the top left 0.15 (was 0.22), a narrow, weak gold leaf rim mostly when the sun is behind (it lit every edge-on leaf card into glitter), a smaller sun glow on the sky.
+- [x] The user found the fruit "the wrong size and attached unrealistically". Measured: every species was 8-12 cm (a cherry 7.9, an apricot 11.3, bigger than an apple), and every fruit hung on a 12-19 cm pin to a point in the air beyond the leaves. Now each species has its own width (`PhotoFruitWidth`: cherry 5 cm, apricot and plum 7, lemon 8.5, mandarin 9, pear 10, peach 10.5, orange 11, apple 11.5, pomegranate 12; true proportions, a little larger than life so small fruit still shows) and stalk (`StalkLength`: cherry 4.5 cm, pear 3.5, apple 2.5, down to 0.8 on stone fruit and pomegranate). Every fruit grows from a short spur (15-23 cm, bowing under it, part of the wood mesh, stays when the fruit is picked) on a real twig and hangs nearly plumb from its tip. Tap targets keep their old size. Wood on the 120-apple tree 10.5k to 13.7k vertices (limit 16k); leaves unchanged.
+- [x] **Verified:** EditMode 237/237 (1 new: short stalks, fruit hangs plumb, cherry and apricot far smaller than an apple, tap target unchanged). PlayMode 16/16. Screenshots: the forest and the park from the game camera and wide.
+
 ## A picture-book meadow round the tree (2026-12-29)
 
 - [x] The user shared a concept picture and a critique: the foliage is dense and noisy, the scene has no depth, the surroundings are monotonous. Agreed on the main point and fixed what a phone can afford; true bloom and screen blur (full-screen post effects on the built-in pipeline) stay out.
