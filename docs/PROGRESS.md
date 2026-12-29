@@ -14,6 +14,22 @@
 - [x] **Verified:** EditMode 248/248 (3 new: title case for button labels; mixed case and short marks left alone; a covered window hides but stays open). PlayMode 16/16. Editor shots of all 11 screens (home, settings, sound levels, privacy, help, garden, HUD, pause, trees, calm, diary) before and after.
 - [ ] On the phone: the new menus feel friendlier, and nothing is cut off on the Redmi's tall screen.
 
+## A sky worth looking at (2026-12-29)
+
+- [x] The user still found the sky "not very good". The painted sky (`SoftSky.shader`, `PaintedBackdrop`) is reworked:
+  - a bank of far cumulus stands behind the hills: rounded billowing towers, lit on the sun's side, cooler and flat underneath, greyer when it is cloudy (`_CloudBank`);
+  - the overhead clouds have a sunlit edge and soft blue-grey middles;
+  - tree lines are uneven canopies (a front and a lower back row, jittered, clumped, with ragged leafy edges) instead of one even row of domes; firs taper, umbrella pines spread;
+  - the city skyline has two buildings to a block of their own heights, low lots, set-backs and the odd spire, each with a lit and a shaded side;
+  - mountains are sharp ridged peaks with snow caps; the face turned to the sun is lit and the other in shade, following the real sun (`_SkySunDir`, set by `EnvironmentController`);
+  - the Chinese garden has tall, separate bell-shaped karst towers in warm mist; the Japanese garden a far snowy ridge;
+  - the further a layer, the more it takes on the colour of the air (aerial perspective, per theme);
+  - the fog every hill dissolves into is now a mid-tone haze close to the far fields, so the pale strip where the fogged ground met the painted hills is much softer;
+  - the sun's warm glow fades out at night.
+- [x] Still drawn from one small noise texture, only where the sky shows, with no extra textures or download.
+- [x] **Verified:** EditMode 248/248 (theme checks now require a mid-tone mist and a sensible cloud bank). PlayMode 16/16. Editor shots of all 8 themes at noon, cloudy, rain, night, two wide views and the game view with the magic look on, over four passes.
+- [ ] On the phone: the new sky in every theme, and turning stays smooth.
+
 ## Smoother on phones (2026-12-29)
 
 - [x] The user said the game stutters. The game drew every frame at the Redmi's full 1220x2712 (3.3 million pixels of leaves). On phones the 3D view is now drawn with its short side at 960 px on GRAPHICS: HIGH and 720 px on LOW or on phones with little memory, and the phone's display scaler stretches it (`MobilePerformanceBudget.RenderSize`, applied again when GRAPHICS changes). That is 38% fewer pixels on HIGH and 65% fewer on LOW.

@@ -52,7 +52,13 @@ namespace FruitTree.Tests
                 // The tree keeps the open sky behind it: nothing climbs past ~20 degrees.
                 Assert.Less(backdrop.LandTop, .35f, theme.ToString());
                 Assert.That(backdrop.Clouds.x, Is.InRange(.15f, .5f), theme + " leaves blue sky between clouds");
-                Assert.Greater(backdrop.Mist.g, .5f, theme + " mist is light, not murky");
+                Assert.Greater(backdrop.Mist.grayscale, .4f, theme + " mist is a haze of far fields, not murk");
+                // Far cumulus: a whole, even number of towers joins at 360 degrees,
+                // low on the horizon so the sky over the tree stays open.
+                Assert.AreEqual(Mathf.Round(backdrop.CloudBank.y), backdrop.CloudBank.y, theme.ToString());
+                Assert.AreEqual(0f, backdrop.CloudBank.y % 2f, theme.ToString());
+                Assert.That(backdrop.CloudBank.x, Is.InRange(.05f, .2f), theme + " cloud bank height");
+                Assert.Less(backdrop.Mist.grayscale, .7f, theme + " mist is a soft haze, not a white band at the horizon");
             }
             Assert.IsTrue(PaintedBackdrop.For(EnvironmentTheme.Lakeside).Lake);
             Assert.IsFalse(PaintedBackdrop.For(EnvironmentTheme.Meadow).Lake);

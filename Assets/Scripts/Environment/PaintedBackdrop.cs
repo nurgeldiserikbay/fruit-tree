@@ -29,35 +29,49 @@ namespace FruitTree
         }
 
         public bool Visible => Color.a > 0f;
-        public float Top => Visible ? Shape.x + Shape.y + Crowns.y + Extra.y : -1f;
+        // Ragged crowns reach a little over their height, and a spire over its roof.
+        public float Top => Visible ? Shape.x + Shape.y + Crowns.y * 1.1f + Extra.y * 1.25f : -1f;
 
         public static readonly LandLayer None = new LandLayer(Color.clear, Vector4.zero);
     }
 
     /// <summary>
-    /// A hand-painted sky for each theme: soft clouds over one to three layers of
-    /// distant hills, tree lines, peaks or roofs, drawn by the sky shader from a
-    /// small tiling noise texture. It matches the picture-book trees, has no
-    /// seams or blur, follows weather and the hour, and replaces the 4K photo
-    /// panoramas that clashed with the painted scene and filled the download.
+    /// A hand-painted sky for each theme: a bank of far cumulus, soft clouds
+    /// overhead and one to three layers of distant hills, tree lines, peaks,
+    /// karst or roofs, drawn by the sky shader from a small tiling noise
+    /// texture. Colours are the land's own; the shader adds the air between
+    /// (aerial perspective), so the far hills take on the hour's sky. It matches
+    /// the picture-book trees, has no seams or blur, follows weather and the
+    /// hour, and replaces the 4K photo panoramas that clashed with the painted
+    /// scene and filled the download.
     /// </summary>
     public readonly struct PaintedBackdrop
     {
-        /// <summary>The fog the distance and the foot of every hill dissolve into.</summary>
+        /// <summary>
+        /// The fog the distance and the foot of every hill dissolve into: a soft
+        /// mid-tone haze of far fields, so the fogged ground's edge meets the
+        /// painted land without a pale band.
+        /// </summary>
         public readonly Color Mist;
         public readonly Color CloudLit, CloudShade;
         /// <summary>Cover 0-1, edge softness, scale, drift per second.</summary>
         public readonly Vector4 Clouds;
+        /// <summary>Far cumulus on the horizon: height, towers around the horizon (even), cover 0-1, base.</summary>
+        public readonly Vector4 CloudBank;
+        /// <summary>How much of the air's colour the far, middle and near land take on.</summary>
+        public readonly Vector4 Aerial;
         public readonly LandLayer Far, Mid, Near;
         public readonly bool Lake;
 
-        private PaintedBackdrop(Color mist, Color cloudLit, Color cloudShade, Vector4 clouds,
-            LandLayer far, LandLayer mid, LandLayer near, bool lake = false)
+        private PaintedBackdrop(Color mist, Color cloudLit, Color cloudShade, Vector4 clouds, Vector4 cloudBank,
+            LandLayer far, LandLayer mid, LandLayer near, bool lake = false, Vector4 aerial = default)
         {
             Mist = mist;
             CloudLit = cloudLit;
             CloudShade = cloudShade;
             Clouds = clouds;
+            CloudBank = cloudBank;
+            Aerial = aerial == default ? DefaultAerial : aerial;
             Far = far;
             Mid = mid;
             Near = near;
@@ -68,91 +82,98 @@ namespace FruitTree
         public float LandTop => Mathf.Max(0f, Mathf.Max(Far.Top, Mathf.Max(Mid.Top, Near.Top))) + .01f;
 
         private static readonly Color White = new Color(1f, 1f, 1f, 1f);
-        private static readonly Color SoftShade = new Color(.72f, .80f, .93f, 1f);
+        private static readonly Color SoftShade = new Color(.74f, .80f, .91f, 1f);
+        private static readonly Vector4 DefaultAerial = new Vector4(.42f, .18f, .05f, 0f);
 
         public static PaintedBackdrop For(EnvironmentTheme theme)
         {
             switch (theme)
             {
                 case EnvironmentTheme.Park:
-                    // Low far hills, then a long line of rounded park trees.
-                    return new PaintedBackdrop(new Color(.80f, .89f, .86f), White, SoftShade,
-                        new Vector4(.46f, .08f, .48f, .004f),
-                        new LandLayer(new Color(.52f, .67f, .72f, 1f), new Vector4(-.01f, .07f, 8f, .1f),
+                    // Low far hills, then a long, uneven line of park trees.
+                    return new PaintedBackdrop(new Color(.43f, .55f, .46f), White, SoftShade,
+                        new Vector4(.42f, .06f, .48f, .004f), new Vector4(.14f, 20f, .5f, .004f),
+                        new LandLayer(new Color(.42f, .58f, .70f, 1f), new Vector4(-.01f, .065f, 8f, .15f),
                             extra: new Vector4(0f, 0f, 0f, .35f)),
-                        new LandLayer(new Color(.32f, .52f, .37f, 1f), new Vector4(-.012f, .03f, 13f, 0f),
-                            new Vector4(140f, .045f, 1.25f, .15f), new Vector4(0f, 0f, 0f, .2f)),
+                        new LandLayer(new Color(.27f, .47f, .29f, 1f), new Vector4(-.012f, .03f, 13f, 0f),
+                            new Vector4(140f, .045f, 1.1f, .15f), new Vector4(0f, 0f, 0f, .2f)),
                         LandLayer.None);
                 case EnvironmentTheme.CityPark:
-                    // A pale skyline beyond the park trees.
-                    return new PaintedBackdrop(new Color(.85f, .85f, .84f), White, new Color(.76f, .80f, .90f, 1f),
-                        new Vector4(.40f, .08f, .48f, .004f),
-                        new LandLayer(new Color(.60f, .66f, .75f, 1f), new Vector4(-.01f, .015f, 6f, 0f),
-                            extra: new Vector4(150f, .11f, 0f, .3f)),
-                        new LandLayer(new Color(.33f, .52f, .40f, 1f), new Vector4(-.012f, .022f, 12f, 0f),
-                            new Vector4(150f, .04f, 1.2f, .25f), new Vector4(0f, 0f, 0f, .2f)),
-                        LandLayer.None);
+                    // A pale, varied skyline beyond the park trees.
+                    return new PaintedBackdrop(new Color(.46f, .52f, .49f), White, new Color(.76f, .80f, .90f, 1f),
+                        new Vector4(.38f, .06f, .48f, .004f), new Vector4(.12f, 18f, .45f, .004f),
+                        new LandLayer(new Color(.62f, .67f, .76f, 1f), new Vector4(-.01f, .012f, 6f, 0f),
+                            extra: new Vector4(180f, .075f, 0f, .3f)),
+                        new LandLayer(new Color(.28f, .46f, .33f, 1f), new Vector4(-.012f, .022f, 12f, 0f),
+                            new Vector4(150f, .042f, 1.1f, .25f), new Vector4(0f, 0f, 0f, .2f)),
+                        LandLayer.None, aerial: new Vector4(.36f, .16f, .05f, 0f));
                 case EnvironmentTheme.Mountains:
-                    // Snow-capped peaks over green foothills and a dark line of firs.
-                    return new PaintedBackdrop(new Color(.80f, .88f, .92f), White, new Color(.74f, .80f, .93f, 1f),
-                        new Vector4(.38f, .08f, .45f, .004f),
-                        new LandLayer(new Color(.50f, .60f, .76f, 1f), new Vector4(-.01f, .2f, 9f, .85f),
-                            extra: new Vector4(0f, 0f, .72f, .45f)),
-                        new LandLayer(new Color(.40f, .58f, .55f, 1f), new Vector4(-.012f, .09f, 13f, .5f),
+                    // Snow-capped peaks lit on one side, green foothills and a ragged line of firs.
+                    return new PaintedBackdrop(new Color(.42f, .54f, .52f), White, new Color(.74f, .80f, .93f, 1f),
+                        new Vector4(.36f, .06f, .45f, .004f), new Vector4(.13f, 16f, .45f, .004f),
+                        new LandLayer(new Color(.42f, .52f, .72f, 1f), new Vector4(-.01f, .2f, 14f, .9f),
+                            extra: new Vector4(0f, 0f, .5f, .3f)),
+                        new LandLayer(new Color(.34f, .53f, .47f, 1f), new Vector4(-.012f, .09f, 13f, .55f),
                             extra: new Vector4(0f, 0f, 0f, .35f)),
-                        new LandLayer(new Color(.22f, .40f, .33f, 1f), new Vector4(-.014f, .02f, 15f, 0f),
-                            new Vector4(220f, .04f, 1.3f, .2f), new Vector4(0f, 0f, 0f, .2f),
-                            new Vector4(1f, 0f, 0f, 0f)));
+                        new LandLayer(new Color(.17f, .33f, .26f, 1f), new Vector4(-.014f, .02f, 15f, 0f),
+                            new Vector4(200f, .05f, .9f, .25f), new Vector4(0f, 0f, 0f, .2f),
+                            new Vector4(1f, 0f, 0f, 0f)),
+                        aerial: new Vector4(.28f, .14f, .05f, 0f));
                 case EnvironmentTheme.JapaneseGarden:
-                    // Misty mountains, soft hills and wide, flat-topped pines.
-                    return new PaintedBackdrop(new Color(.90f, .90f, .88f), new Color(1f, .98f, .97f, 1f),
-                        new Color(.82f, .79f, .90f, 1f), new Vector4(.36f, .09f, .45f, .003f),
-                        new LandLayer(new Color(.52f, .58f, .74f, 1f), new Vector4(-.01f, .17f, 6f, .65f),
-                            extra: new Vector4(0f, 0f, .8f, .55f)),
-                        new LandLayer(new Color(.44f, .58f, .56f, 1f), new Vector4(-.012f, .06f, 11f, .2f),
+                    // Misty mountains, soft hills and wide umbrella pines.
+                    return new PaintedBackdrop(new Color(.47f, .55f, .50f), new Color(1f, .98f, .97f, 1f),
+                        new Color(.82f, .79f, .90f, 1f), new Vector4(.34f, .07f, .45f, .003f),
+                        new Vector4(.12f, 16f, .4f, .004f),
+                        new LandLayer(new Color(.47f, .53f, .72f, 1f), new Vector4(-.01f, .21f, 9f, .8f),
+                            extra: new Vector4(0f, 0f, .55f, .45f)),
+                        new LandLayer(new Color(.38f, .54f, .49f, 1f), new Vector4(-.012f, .06f, 11f, .2f),
                             extra: new Vector4(0f, 0f, 0f, .35f)),
-                        new LandLayer(new Color(.22f, .36f, .30f, 1f), new Vector4(-.014f, .012f, 14f, 0f),
-                            new Vector4(64f, .035f, 1.45f, .45f), new Vector4(0f, 0f, 0f, .2f),
+                        new LandLayer(new Color(.19f, .33f, .26f, 1f), new Vector4(-.014f, .012f, 14f, 0f),
+                            new Vector4(64f, .035f, 1.1f, .45f), new Vector4(0f, 0f, 0f, .2f),
                             new Vector4(0f, .6f, 0f, 0f)));
                 case EnvironmentTheme.ChineseGarden:
-                    // Steep karst towers fading into warm mist, as in an ink painting.
-                    return new PaintedBackdrop(new Color(.93f, .89f, .83f), new Color(1f, .97f, .92f, 1f),
-                        new Color(.84f, .79f, .86f, 1f), new Vector4(.32f, .09f, .45f, .003f),
-                        new LandLayer(new Color(.55f, .61f, .68f, 1f), new Vector4(-.01f, .05f, 23f, .3f),
-                            new Vector4(96f, .17f, .5f, .1f), new Vector4(0f, 0f, 0f, .6f),
-                            new Vector4(0f, .3f, 0f, 0f)),
-                        new LandLayer(new Color(.40f, .51f, .54f, 1f), new Vector4(-.012f, .035f, 27f, .3f),
-                            new Vector4(110f, .11f, .5f, .25f), new Vector4(0f, 0f, 0f, .45f),
-                            new Vector4(0f, .3f, 0f, 0f)),
-                        new LandLayer(new Color(.30f, .43f, .38f, 1f), new Vector4(-.014f, .015f, 12f, 0f),
-                            new Vector4(90f, .035f, 1.2f, .35f), new Vector4(0f, 0f, 0f, .2f)));
+                    // Bell-shaped karst towers fading into warm mist, as in an ink painting.
+                    return new PaintedBackdrop(new Color(.55f, .58f, .50f), new Color(1f, .97f, .92f, 1f),
+                        new Color(.84f, .79f, .86f, 1f), new Vector4(.3f, .07f, .45f, .003f),
+                        new Vector4(.1f, 14f, .35f, .004f),
+                        new LandLayer(new Color(.33f, .45f, .42f, 1f), new Vector4(-.01f, .03f, 23f, .3f),
+                            new Vector4(44f, .18f, .58f, .1f), new Vector4(0f, 0f, 0f, .42f),
+                            new Vector4(0f, 1f, 0f, 0f)),
+                        new LandLayer(new Color(.24f, .37f, .33f, 1f), new Vector4(-.012f, .02f, 27f, .3f),
+                            new Vector4(52f, .13f, .62f, .3f), new Vector4(0f, 0f, 0f, .32f),
+                            new Vector4(0f, 1f, 0f, 0f)),
+                        new LandLayer(new Color(.27f, .40f, .33f, 1f), new Vector4(-.014f, .015f, 12f, 0f),
+                            new Vector4(90f, .035f, 1.1f, .35f), new Vector4(0f, 0f, 0f, .2f)),
+                        aerial: new Vector4(.3f, .15f, .05f, 0f));
                 case EnvironmentTheme.Lakeside:
                     // A calm lake reaching to blue hills and a far wooded shore.
-                    return new PaintedBackdrop(new Color(.82f, .91f, .93f), White, SoftShade,
-                        new Vector4(.46f, .08f, .48f, .004f),
-                        new LandLayer(new Color(.48f, .62f, .76f, 1f), new Vector4(-.004f, .085f, 6f, .3f),
+                    return new PaintedBackdrop(new Color(.50f, .64f, .62f), White, SoftShade,
+                        new Vector4(.42f, .06f, .48f, .004f), new Vector4(.15f, 18f, .55f, .004f),
+                        new LandLayer(new Color(.42f, .57f, .74f, 1f), new Vector4(-.004f, .085f, 6f, .35f),
                             extra: new Vector4(0f, 0f, 0f, .3f)),
-                        new LandLayer(new Color(.30f, .48f, .42f, 1f), new Vector4(-.003f, .008f, 10f, 0f),
-                            new Vector4(200f, .024f, 1.2f, .35f), new Vector4(0f, 0f, 0f, .15f)),
+                        new LandLayer(new Color(.25f, .43f, .36f, 1f), new Vector4(-.003f, .008f, 10f, 0f),
+                            new Vector4(200f, .024f, 1f, .35f), new Vector4(0f, 0f, 0f, .15f)),
                         LandLayer.None, lake: true);
                 case EnvironmentTheme.EveningGarden:
-                    // Violet hills against a peach sunset, clouds lit from below.
-                    return new PaintedBackdrop(new Color(.86f, .66f, .66f), new Color(1f, .80f, .64f, 1f),
-                        new Color(.62f, .50f, .68f, 1f), new Vector4(.42f, .09f, .45f, .003f),
-                        new LandLayer(new Color(.56f, .42f, .56f, 1f), new Vector4(-.01f, .09f, 8f, .2f),
+                    // Violet hills against a peach sunset, tall clouds lit warm.
+                    return new PaintedBackdrop(new Color(.52f, .42f, .46f), new Color(1f, .80f, .64f, 1f),
+                        new Color(.62f, .50f, .68f, 1f), new Vector4(.4f, .07f, .45f, .003f),
+                        new Vector4(.16f, 16f, .55f, .004f),
+                        new LandLayer(new Color(.50f, .36f, .54f, 1f), new Vector4(-.01f, .09f, 8f, .2f),
                             extra: new Vector4(0f, 0f, 0f, .35f)),
-                        new LandLayer(new Color(.28f, .22f, .34f, 1f), new Vector4(-.012f, .02f, 12f, 0f),
-                            new Vector4(130f, .04f, 1.25f, .25f), new Vector4(0f, 0f, 0f, .2f)),
+                        new LandLayer(new Color(.24f, .18f, .30f, 1f), new Vector4(-.012f, .02f, 12f, 0f),
+                            new Vector4(130f, .04f, 1.1f, .25f), new Vector4(0f, 0f, 0f, .2f)),
                         LandLayer.None);
                 default:
-                    // Meadow: rolling blue-green hills with clumps of trees.
-                    return new PaintedBackdrop(new Color(.83f, .92f, .90f), White, SoftShade,
-                        new Vector4(.48f, .08f, .48f, .004f),
-                        new LandLayer(new Color(.50f, .66f, .74f, 1f), new Vector4(-.01f, .11f, 7f, .2f),
+                    // Meadow: rolling blue hills, clumps of trees and a few nearer hedgerows.
+                    return new PaintedBackdrop(new Color(.44f, .57f, .46f), White, SoftShade,
+                        new Vector4(.42f, .06f, .48f, .004f), new Vector4(.15f, 18f, .55f, .004f),
+                        new LandLayer(new Color(.42f, .58f, .72f, 1f), new Vector4(-.01f, .1f, 7f, .3f),
                             extra: new Vector4(0f, 0f, 0f, .35f)),
-                        new LandLayer(new Color(.38f, .58f, .40f, 1f), new Vector4(-.012f, .055f, 11f, 0f),
-                            new Vector4(110f, .026f, 1.2f, .45f), new Vector4(0f, 0f, 0f, .25f)),
-                        LandLayer.None);
+                        new LandLayer(new Color(.30f, .50f, .30f, 1f), new Vector4(-.012f, .05f, 11f, 0f),
+                            new Vector4(110f, .03f, 1.1f, .4f), new Vector4(0f, 0f, 0f, .25f)),
+                        new LandLayer(new Color(.22f, .40f, .22f, 1f), new Vector4(-.014f, .012f, 9f, 0f),
+                            new Vector4(70f, .03f, 1.2f, .62f), new Vector4(0f, 0f, 0f, .2f)));
             }
         }
         private static readonly int PaintedId = Shader.PropertyToID("_Painted");
@@ -160,6 +181,8 @@ namespace FruitTree
         private static readonly int CloudLitId = Shader.PropertyToID("_CloudLit");
         private static readonly int CloudShadeId = Shader.PropertyToID("_CloudShade");
         private static readonly int CloudsId = Shader.PropertyToID("_Clouds");
+        private static readonly int CloudBankId = Shader.PropertyToID("_CloudBank");
+        private static readonly int AerialId = Shader.PropertyToID("_Aerial");
         private static readonly int LandTopId = Shader.PropertyToID("_LandTop");
         private static readonly int WaterId = Shader.PropertyToID("_Water");
 
@@ -172,6 +195,8 @@ namespace FruitTree
             sky.SetColor(CloudLitId, CloudLit);
             sky.SetColor(CloudShadeId, CloudShade);
             sky.SetVector(CloudsId, Clouds);
+            sky.SetVector(CloudBankId, CloudBank);
+            sky.SetVector(AerialId, Aerial);
             sky.SetFloat(LandTopId, LandTop);
             sky.SetFloat(WaterId, Lake ? 1f : 0f);
             SetLayer(sky, "_Far", Far);

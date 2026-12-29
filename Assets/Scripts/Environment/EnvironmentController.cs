@@ -117,6 +117,8 @@ namespace FruitTree
         /// <summary>The pale air a veiled distance fades into (before the light of the hour).</summary>
         public static readonly Color VeilAir = new Color(.86f, .89f, .9f);
         public static readonly int WeatherDimId = Shader.PropertyToID("_WeatherDim");
+        /// <summary>Towards the sun for the painted sky (clouds and hill faces lit on its side), strength in w.</summary>
+        public static readonly int SkySunId = Shader.PropertyToID("_SkySunDir");
 
         /// <summary>Applies weather light over the theme without rebuilding anything.</summary>
         public void SetWeatherLook(Color tint, float sunScale, float fogScale, float flash, float veil = 0f)
@@ -186,6 +188,9 @@ namespace FruitTree
             {
                 sun.color = palette.sun;
                 sun.intensity = palette.sunIntensity * (weatherSun * daySun + weatherFlash * 1.2f);
+                Vector3 toSun = -sun.transform.forward;
+                Shader.SetGlobalVector(SkySunId,
+                    new Vector4(toSun.x, toSun.y, toSun.z, Mathf.Clamp01(weatherSun * daySun)));
             }
             // The distance dissolves into the painted backdrop's mist.
             Color fog = palette.mist * light;
