@@ -14,13 +14,7 @@ namespace FruitTree
     /// </summary>
     public sealed class CalmPanel : MonoBehaviour
     {
-        private static readonly Color Veil = new Color(.05f, .12f, .09f, .28f);
-        private static readonly Color Card = new Color(.12f, .255f, .18f, .96f);
-        private static readonly Color Chip = new Color(.2f, .36f, .26f, 1f);
-        private static readonly Color Ivory = new Color(.97f, .965f, .89f, 1f);
-        private static readonly Color Fill = new Color(.97f, .86f, .61f, 1f);
-        private static readonly Color Ink = new Color(.18f, .26f, .17f, 1f);
-        private static readonly Color Soft = new Color(.8f, .86f, .78f, 1f);
+        private static readonly Color Veil = new Color(.07f, .10f, .05f, .3f);
         private static CalmPanel instance;
 
         private Font font;
@@ -40,8 +34,9 @@ namespace FruitTree
                 foreach (var chip in Chips)
                 {
                     bool on = chip.value == selected;
-                    chip.face.color = on ? Fill : Chip;
-                    chip.label.color = on ? Ink : Ivory;
+                    UiStyle.Paint(chip.face, on ? ButtonLook.Green : ButtonLook.Cream, 5f);
+                    chip.label.color = on ? Color.white : UiStyle.ButtonInk;
+                    UiStyle.SetShadow(chip.label, on);
                 }
             }
         }
@@ -135,10 +130,14 @@ namespace FruitTree
             panel.font = font != null ? font : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             panel.weather = FindFirstObjectByType<WeatherController>();
             // The card itself catches taps so they never fall through to the veil.
-            Panel("Card", root, new Vector2(.05f, .035f), new Vector2(.95f, .665f), Card, 66f)
-                .GetComponent<RoundedPanel>().raycastTarget = true;
-            panel.Label("Title", root, "CALM", 56, Color.white, TextAnchor.MiddleCenter,
+            var card = Panel("Card", root, new Vector2(.05f, .035f), new Vector2(.95f, .665f), Color.white, 56f)
+                .GetComponent<RoundedPanel>();
+            card.raycastTarget = true;
+            UiStyle.PaintCard(card);
+            Text title = panel.Label("Title", root, "", 60, UiStyle.Title, TextAnchor.MiddleCenter,
                 new Vector2(.12f, .6f), new Vector2(.88f, .65f));
+            UiStyle.StyleTitle(title, "Calm", 64);
+            UiSkin.Decorate(title);
 
             if (panel.weather != null)
             {
@@ -157,33 +156,36 @@ namespace FruitTree
                 new[] { 0, 1, 2, 3, 4 }, value => DayCycle.Choose((DayCycle.TimeChoice)value), 27);
 
             panel.Heading(root, "SLEEP TIMER", .32f);
-            panel.timerLabel = panel.Label("Timer Left", root, "", 30, Fill, TextAnchor.MiddleRight,
+            panel.timerLabel = panel.Label("Timer Left", root, "", 30, UiStyle.Accent, TextAnchor.MiddleRight,
                 new Vector2(.5f, .32f), new Vector2(.88f, .347f));
             var sleepGroup = panel.Group(() => SleepTimer.ChosenMinutes);
             panel.ChipRow(root, sleepGroup, .265f, new[] { "OFF", "15 MIN", "30 MIN", "60 MIN" },
                 SleepTimer.Choices, SleepTimer.Set);
 
-            panel.Heading(root, "SLOW VIEW  -  drifts round the tree when you rest", .225f);
+            panel.Heading(root, "SLOW VIEW  \u00b7  drifts round the tree when you rest", .225f);
             var driftGroup = panel.Group(() => OrbitPickingCamera.SlowView ? 1 : 0);
             panel.ChipRow(root, driftGroup, .17f, new[] { "OFF", "ON" }, new[] { 0, 1 },
                 value => OrbitPickingCamera.SlowView = value == 1);
 
-            var diary = Panel("Diary", root, new Vector2(.1f, .07f), new Vector2(.49f, .135f), Chip, 44f);
+            var diary = Panel("Diary", root, new Vector2(.1f, .07f), new Vector2(.49f, .135f), Color.white, 44f);
             var diaryFace = diary.GetComponent<RoundedPanel>();
             diaryFace.raycastTarget = true;
             var diaryButton = diary.gameObject.AddComponent<Button>();
             diaryButton.targetGraphic = diaryFace;
-            panel.Label("Diary Label", diary, "DIARY", 44, Ivory, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one);
-            diaryButton.onClick.AddListener(() => DiaryPanel.Open(parent, panel.font));
+            panel.Label("Diary Label", diary, "DIARY", 44, UiStyle.ButtonInk, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one);
+            UiStyle.StyleButton(diaryButton, ButtonLook.Cream, UiStyle.Book, 42);
+            diaryButton.onClick.AddListener(() => DiaryPanel.Open(parent, panel.font, root.gameObject));
 
-            var back = Panel("Back", root, new Vector2(.51f, .07f), new Vector2(.9f, .135f), Ivory, 44f);
+            var back = Panel("Back", root, new Vector2(.51f, .07f), new Vector2(.9f, .135f), Color.white, 44f);
             var backFace = back.GetComponent<RoundedPanel>();
             backFace.raycastTarget = true;
             var backButton = back.gameObject.AddComponent<Button>();
             backButton.targetGraphic = backFace;
-            panel.Label("Back Label", back, "BACK", 44, Ink, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one);
+            panel.Label("Back Label", back, "BACK", 44, Color.white, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one);
+            UiStyle.StyleButton(backButton, ButtonLook.Green, UiStyle.Back, 42);
             backButton.onClick.AddListener(() => CloseIfOpen());
             UiPolish.Apply(root.gameObject);
+            PanelEntrance.For(root.gameObject, card.rectTransform);
 
             // A tap on the open sky above the sheet closes it. Added after the
             // polish so it gets no press animation of its own.
@@ -205,8 +207,9 @@ namespace FruitTree
 
         private void Heading(RectTransform root, string title, float y)
         {
-            Label(title + " Heading", root, title, 30, Soft, TextAnchor.MiddleLeft,
+            Text heading = Label(title + " Heading", root, SettingRow.Sentence(title), 32, UiStyle.Muted, TextAnchor.MiddleLeft,
                 new Vector2(.12f, y), new Vector2(.88f, y + .027f));
+            heading.font = UiStyle.TitleFont;
         }
 
         private void ChipRow(RectTransform root, ChipGroup group, float y, string[] titles, int[] values,
@@ -217,13 +220,15 @@ namespace FruitTree
             for (int i = 0; i < titles.Length; i++)
             {
                 float x = left + i * (width + gap);
-                var chip = Panel(titles[i] + " Chip", root, new Vector2(x, y), new Vector2(x + width, y + .05f), Chip, 34f);
+                var chip = Panel(titles[i] + " Chip", root, new Vector2(x, y), new Vector2(x + width, y + .05f), Color.white, 34f);
                 var face = chip.GetComponent<RoundedPanel>();
                 face.raycastTarget = true;
                 var button = chip.gameObject.AddComponent<Button>();
                 button.targetGraphic = face;
-                Text label = Label(titles[i] + " Label", chip, titles[i], labelSize, Ivory, TextAnchor.MiddleCenter,
-                    new Vector2(.06f, 0f), new Vector2(.94f, 1f));
+                Text label = Label(titles[i] + " Label", chip, SettingRow.Sentence(titles[i]), labelSize + 2, UiStyle.ButtonInk,
+                    TextAnchor.MiddleCenter, new Vector2(.06f, 0f), new Vector2(.94f, 1f));
+                label.font = UiStyle.TitleFont;
+                UiStyle.NeutralTints(button);
                 int value = values[i];
                 group.Chips.Add((value, face, label));
                 button.onClick.AddListener(() =>

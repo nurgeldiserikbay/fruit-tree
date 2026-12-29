@@ -895,7 +895,7 @@ namespace FruitTree.Garden
             button.onClick = new Button.ButtonClickedEvent();
             button.onClick.AddListener(Open);
             foreach (Text text in garden.GetComponentsInChildren<Text>(true))
-                if (text.text == "MY TREES") text.text = "MY GARDEN";
+                if (string.Equals(text.text, "MY TREES", StringComparison.OrdinalIgnoreCase)) text.text = "MY GARDEN";
 
             string[] order = { "Home Play", "Home Collection", "Home Garden", "Home Settings", "Home How To Play" };
             const float top = .55f, bottom = .135f, gap = .016f;
@@ -908,6 +908,8 @@ namespace FruitTree.Garden
                 rect.anchorMin = new Vector2(rect.anchorMin.x, high - height);
                 rect.anchorMax = new Vector2(rect.anchorMax.x, high);
             }
+            // The storybook layout: MY TREES and MY GARDEN become two tiles side by side.
+            UiSkin.LayoutHome(home);
         }
 
         private void EnsureScreen()

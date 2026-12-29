@@ -12,21 +12,11 @@ namespace FruitTree.Garden
     /// </summary>
     public sealed class GardenScreen : MonoBehaviour
     {
-        private static readonly Color Card = new Color(.10f, .24f, .17f, .82f);
-        private static readonly Color Ivory = new Color(.97f, .965f, .89f, 1f);
-        private static readonly Color Gold = new Color(.97f, .86f, .61f, 1f);
-        private static readonly Color Water = new Color(.70f, .86f, .93f, 1f);
-        private static readonly Color Ink = new Color(.18f, .26f, .17f, 1f);
-        private static readonly Color Pale = new Color(.92f, .94f, .88f, .9f);
-        // Opaque: the garden card behind must not show through the seed list.
-        private static readonly Color Veil = new Color(.05f, .12f, .09f, 1f);
-        private static readonly Color Sun = new Color(1f, .87f, .45f, 1f);
-        private static readonly Color Leaf = new Color(.62f, .86f, .42f, 1f);
+        private static readonly Color Veil = new Color(.07f, .10f, .05f, .6f);
 
         private Font font;
         private Text bedLabel, nameLabel, statusLabel, seedsLabel, actionLabel, sunLabel;
         private Button actionButton, previousButton, nextButton, sunButton;
-        private RoundedPanel actionFace, sunFace;
         private RectTransform growthBar, growthFill;
         private GameObject seedPicker;
         private RectTransform seedList;
@@ -48,34 +38,52 @@ namespace FruitTree.Garden
             screen.plant = plant;
 
             // Top card: where we are and how the tree is doing.
-            var top = Panel("Garden Card", rect, new Vector2(.05f, .785f), new Vector2(.95f, .965f), Card);
-            screen.Label("Garden Title", top, "MY GARDEN", 64, Color.white, new Vector2(.05f, .66f), new Vector2(.95f, .96f));
-            screen.bedLabel = screen.Label("Garden Bed", top, "", 32, Pale, new Vector2(.05f, .52f), new Vector2(.95f, .68f));
-            screen.nameLabel = screen.Label("Garden Tree Name", top, "", 40, Gold, new Vector2(.05f, .30f), new Vector2(.95f, .54f));
-            screen.statusLabel = screen.Label("Garden Status", top, "", 36, Color.white, new Vector2(.05f, .04f), new Vector2(.95f, .31f));
+            var top = Panel("Garden Card", rect, new Vector2(.05f, .785f), new Vector2(.95f, .965f), Color.white);
+            UiStyle.PaintCard(top.GetComponent<RoundedPanel>(), 48f);
+            Text title = screen.Label("Garden Title", top, "", 64, UiStyle.Title, new Vector2(.05f, .66f), new Vector2(.95f, .96f));
+            UiStyle.StyleTitle(title, "My Garden", 64);
+            UiSkin.Decorate(title);
+            screen.bedLabel = screen.Label("Garden Bed", top, "", 32, UiStyle.Muted, new Vector2(.05f, .52f), new Vector2(.95f, .68f));
+            screen.nameLabel = screen.Label("Garden Tree Name", top, "", 40, UiStyle.Accent, new Vector2(.05f, .30f), new Vector2(.95f, .54f));
+            screen.nameLabel.font = UiStyle.TitleFont;
+            screen.statusLabel = screen.Label("Garden Status", top, "", 36, UiStyle.Ink, new Vector2(.05f, .04f), new Vector2(.95f, .31f));
             screen.statusLabel.horizontalOverflow = HorizontalWrapMode.Wrap;
 
             // How far the tree has come: from sprout to fruit.
-            screen.growthBar = Panel("Garden Growth", rect, new Vector2(.09f, .757f), new Vector2(.91f, .775f), Card);
+            screen.growthBar = Panel("Garden Growth", rect, new Vector2(.09f, .752f), new Vector2(.91f, .77f), UiStyle.Track);
             screen.growthBar.GetComponent<RoundedPanel>().CornerRadius = 12f;
-            screen.growthFill = Panel("Garden Growth Fill", screen.growthBar, Vector2.zero, new Vector2(.5f, 1f), Leaf);
+            screen.growthBar.GetComponent<RoundedPanel>().SetOutline(UiStyle.PaperEdge, 3f);
+            UiStyle.Colors(ButtonLook.Green, out Color leafTop, out Color leafBottom, out _, out _);
+            screen.growthFill = Panel("Garden Growth Fill", screen.growthBar, Vector2.zero, new Vector2(.5f, 1f), leafTop);
+            screen.growthFill.GetComponent<RoundedPanel>().BottomColor = leafBottom;
             screen.growthFill.GetComponent<RoundedPanel>().CornerRadius = 12f;
             screen.growthFill.GetComponent<RoundedPanel>().raycastTarget = false;
 
             // Optional sunshine: a short video (or free without ads) saves a little waiting.
-            screen.sunButton = screen.MakeButton("Garden Sun", rect, "", new Vector2(.24f, .232f), new Vector2(.76f, .300f), Sun, sun);
-            screen.sunFace = screen.sunButton.GetComponent<RoundedPanel>();
+            screen.sunButton = screen.MakeButton("Garden Sun", rect, "", new Vector2(.2f, .235f), new Vector2(.8f, .305f), Color.white, sun);
+            UiStyle.StyleButton(screen.sunButton, ButtonLook.Sun, UiStyle.Sun, 36);
             screen.sunLabel = screen.sunButton.GetComponentInChildren<Text>();
 
             // Bottom: previous bed, the one useful action, next bed; then back.
-            screen.previousButton = screen.MakeButton("Garden Previous", rect, "<", new Vector2(.05f, .135f), new Vector2(.21f, .215f), Ivory, previous);
-            screen.actionButton = screen.MakeButton("Garden Action", rect, "", new Vector2(.24f, .135f), new Vector2(.76f, .215f), Water, action);
-            screen.actionFace = screen.actionButton.GetComponent<RoundedPanel>();
+            screen.previousButton = screen.MakeButton("Garden Previous", rect, "", new Vector2(.05f, .135f), new Vector2(.21f, .215f), Color.white, previous);
+            UiStyle.StyleButton(screen.previousButton, ButtonLook.Cream, UiStyle.ChevronLeft, 40);
+            screen.actionButton = screen.MakeButton("Garden Action", rect, "", new Vector2(.24f, .135f), new Vector2(.76f, .215f), Color.white, action);
+            UiStyle.StyleButton(screen.actionButton, ButtonLook.Sky, UiStyle.Water, 40);
             screen.actionLabel = screen.actionButton.GetComponentInChildren<Text>();
-            screen.nextButton = screen.MakeButton("Garden Next", rect, ">", new Vector2(.79f, .135f), new Vector2(.95f, .215f), Ivory, next);
-            screen.MakeButton("Garden Back", rect, "BACK", new Vector2(.05f, .035f), new Vector2(.47f, .11f), Ivory, back);
-            var seedsCard = Panel("Garden Seeds Card", rect, new Vector2(.53f, .035f), new Vector2(.95f, .11f), Card);
-            screen.seedsLabel = screen.Label("Garden Seeds", seedsCard, "", 32, Color.white, Vector2.zero, Vector2.one);
+            screen.nextButton = screen.MakeButton("Garden Next", rect, "", new Vector2(.79f, .135f), new Vector2(.95f, .215f), Color.white, next);
+            UiStyle.StyleButton(screen.nextButton, ButtonLook.Cream, UiStyle.ChevronRight, 40);
+            Button backButton = screen.MakeButton("Garden Back", rect, "BACK", new Vector2(.05f, .035f), new Vector2(.47f, .11f), Color.white, back);
+            UiStyle.StyleButton(backButton, ButtonLook.Green, UiStyle.Back, 40);
+            var seedsCard = Panel("Garden Seeds Card", rect, new Vector2(.53f, .035f), new Vector2(.95f, .11f), Color.white);
+            UiStyle.PaintCard(seedsCard.GetComponent<RoundedPanel>(), 40f);
+            seedsCard.GetComponent<RoundedPanel>().SetOutline(UiStyle.PaperEdge, 3f);
+            RoundedPanel seedBadge = UiStyle.Badge(seedsCard, UiStyle.Seed, UiStyle.Leaf, 76f);
+            RectTransform badgeRect = seedBadge.rectTransform;
+            badgeRect.anchorMin = badgeRect.anchorMax = new Vector2(0f, .5f);
+            badgeRect.pivot = new Vector2(0f, .5f);
+            badgeRect.anchoredPosition = new Vector2(22f, 0f);
+            screen.seedsLabel = screen.Label("Garden Seeds", seedsCard, "", 36, UiStyle.ButtonInk, new Vector2(.3f, 0f), new Vector2(.95f, 1f));
+            screen.seedsLabel.font = UiStyle.TitleFont;
 
             screen.BuildSeedPicker(rect, back);
             UiPolish.Apply(root);
@@ -103,14 +111,16 @@ namespace FruitTree.Garden
             sunButton.gameObject.SetActive(!string.IsNullOrEmpty(sun));
             sunLabel.text = sun ?? "";
             sunButton.interactable = sunEnabled;
-            sunFace.color = sunEnabled ? Sun : new Color(.86f, .84f, .76f, .9f);
+            UiStyle.Repaint(sunButton, sunEnabled ? ButtonLook.Sun : ButtonLook.Disabled);
             bedLabel.text = bed;
             nameLabel.text = name;
             statusLabel.text = status;
             actionLabel.text = action;
             actionButton.interactable = actionEnabled;
-            actionFace.color = !actionEnabled ? new Color(.80f, .82f, .76f, .9f) : actionIsWater ? Water : Gold;
-            seedsLabel.text = seeds == 1 ? "1 SEED" : seeds + " SEEDS";
+            UiStyle.Repaint(actionButton, !actionEnabled ? ButtonLook.Disabled : actionIsWater ? ButtonLook.Sky : ButtonLook.Primary);
+            IconLabel actionLayout = actionButton.GetComponent<IconLabel>();
+            if (actionLayout != null) actionLayout.SetGlyph(actionIsWater ? UiStyle.Water : UiStyle.Yard);
+            seedsLabel.text = seeds == 1 ? "1 seed" : seeds + " seeds";
             previousButton.interactable = canBrowse;
             nextButton.interactable = canBrowse;
         }
@@ -123,14 +133,19 @@ namespace FruitTree.Garden
             seedPicker.GetComponent<RoundedPanel>().CornerRadius = 0f;
             seedPicker.GetComponent<RoundedPanel>().raycastTarget = true;
             var pickerRect = (RectTransform)seedPicker.transform;
-            Label("Seed Title", pickerRect, "PLANT A SEED", 64, Color.white, new Vector2(.06f, .86f), new Vector2(.94f, .94f));
+            var pickerCard = Panel("Seed Paper", pickerRect, new Vector2(.04f, .025f), new Vector2(.96f, .97f), Color.white);
+            UiStyle.PaintCard(pickerCard.GetComponent<RoundedPanel>());
+            Text seedTitle = Label("Seed Title", pickerRect, "", 64, UiStyle.Title, new Vector2(.06f, .86f), new Vector2(.94f, .94f));
+            UiStyle.StyleTitle(seedTitle, "Plant a Seed", 66);
+            UiSkin.Decorate(seedTitle);
             Label("Seed Subtitle", pickerRect, "It grows by itself. Watering is a kind extra, never a must.",
-                28, Pale, new Vector2(.06f, .80f), new Vector2(.94f, .86f)).horizontalOverflow = HorizontalWrapMode.Wrap;
+                28, UiStyle.Muted, new Vector2(.06f, .80f), new Vector2(.94f, .86f)).horizontalOverflow = HorizontalWrapMode.Wrap;
             var list = new GameObject("Seed List", typeof(RectTransform));
             seedList = list.GetComponent<RectTransform>();
             seedList.SetParent(pickerRect, false);
             Stretch(seedList, new Vector2(.12f, .16f), new Vector2(.88f, .78f));
-            MakeButton("Seed Cancel", pickerRect, "CANCEL", new Vector2(.25f, .05f), new Vector2(.75f, .12f), Ivory, HideSeedPicker);
+            UiStyle.StyleButton(MakeButton("Seed Cancel", pickerRect, "CANCEL", new Vector2(.25f, .05f), new Vector2(.75f, .12f),
+                Color.white, HideSeedPicker), ButtonLook.Green, UiStyle.Close, 40);
             seedPicker.SetActive(false);
         }
 
@@ -149,7 +164,8 @@ namespace FruitTree.Garden
                 float top = 1f - row * (1f / perColumn);
                 var button = MakeButton("Seed " + species, seedList, GardenController.TreeTitle(species).Replace(" TREE", "") +
                     "   x" + seeds[i].Value, new Vector2(left, top - 1f / perColumn + .02f), new Vector2(left + width, top),
-                    Ivory, () => plant?.Invoke(species));
+                    Color.white, () => plant?.Invoke(species));
+                UiStyle.StyleButton(button, ButtonLook.Cream, UiStyle.Seed, 38);
                 seedButtons.Add(button.gameObject);
             }
             UiPolish.Apply(seedPicker);
@@ -189,13 +205,8 @@ namespace FruitTree.Garden
             face.color = color;
             var button = go.GetComponent<Button>();
             button.targetGraphic = face;
-            var tint = button.colors;
-            tint.normalColor = Color.white;
-            tint.highlightedColor = new Color(.96f, .97f, .94f);
-            tint.pressedColor = new Color(.82f, .87f, .80f);
-            tint.disabledColor = new Color(1f, 1f, 1f, .75f);
-            button.colors = tint;
-            Label(name + " Label", go.transform, label, 40, Ink, Vector2.zero, Vector2.one);
+            UiStyle.NeutralTints(button);
+            Label(name + " Label", go.transform, label, 40, UiStyle.ButtonInk, Vector2.zero, Vector2.one);
             if (click != null) button.onClick.AddListener(() => click());
             return button;
         }

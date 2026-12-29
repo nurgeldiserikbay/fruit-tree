@@ -68,8 +68,8 @@ namespace FruitTree
             reachBubble.anchorMin = reachBubble.anchorMax = new Vector2(.5f, .5f);
             reachBubble.sizeDelta = new Vector2(620f, 96f);
             var face = bubble.GetComponent<RoundedPanel>();
-            face.CornerRadius = 48f;
-            face.color = new Color(.10f, .22f, .15f, .9f);
+            UiStyle.PaintCard(face, 48f);
+            face.SetOutline(UiStyle.PaperEdge, 3f);
             face.raycastTarget = false;
             reachBubbleGroup = bubble.GetComponent<CanvasGroup>();
             reachBubbleGroup.blocksRaycasts = false;
@@ -88,7 +88,7 @@ namespace FruitTree
             text.resizeTextMinSize = 20;
             text.resizeTextMaxSize = 40;
             text.alignment = TextAnchor.MiddleCenter;
-            text.color = new Color(.98f, .96f, .86f);
+            text.color = UiStyle.Ink;
             text.text = ReachBubbleText;
             text.raycastTarget = false;
             bubble.SetActive(false);

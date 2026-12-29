@@ -10,12 +10,7 @@ namespace FruitTree
     /// </summary>
     public sealed class SoundLevelsPanel : MonoBehaviour
     {
-        private static readonly Color Veil = new Color(.05f, .12f, .09f, .9f);
-        private static readonly Color Card = new Color(.12f, .255f, .18f, .97f);
-        private static readonly Color Ivory = new Color(.97f, .965f, .89f, 1f);
-        private static readonly Color Track = new Color(.07f, .15f, .11f, 1f);
-        private static readonly Color Fill = new Color(.97f, .86f, .61f, 1f);
-        private static readonly Color Ink = new Color(.18f, .26f, .17f, 1f);
+        private static readonly Color Veil = new Color(.07f, .10f, .05f, .6f);
         private static SoundLevelsPanel instance;
         private Font font;
 
@@ -32,18 +27,23 @@ namespace FruitTree
                 Text label = button.GetComponentInChildren<Text>(true);
                 if (label != null) label.text = "SOUND LEVELS";
                 if (flow.audioLevelLabel == label) flow.audioLevelLabel = null;
-                Transform parent = button.transform.parent.parent;
+                GameObject settings = button.transform.parent.gameObject;
+                Transform parent = settings.transform.parent;
                 Font font = label != null ? label.font : null;
-                button.onClick.AddListener(() => Open(parent, font));
+                GameObject home = flow.homePanel;
+                button.onClick.AddListener(() => Open(parent, font, settings, home));
                 return;
             }
         }
 
         public static bool IsOpen => instance != null && instance.gameObject.activeSelf;
 
-        public static void Open(Transform parent, Font font)
+        public static void Open(Transform parent, Font font, params GameObject[] under)
         {
             if (instance == null) instance = Build(parent, font);
+            // Settings (and the home menu under it) stay open; hide them so their
+            // cards and buttons do not peek out round this smaller card.
+            if (under != null && under.Length > 0) CoverBelow.On(instance.gameObject, under);
             instance.transform.SetAsLastSibling();
             instance.gameObject.SetActive(true);
         }
@@ -68,31 +68,50 @@ namespace FruitTree
             root.GetComponent<RoundedPanel>().raycastTarget = true;
             var panel = root.gameObject.AddComponent<SoundLevelsPanel>();
             panel.font = font != null ? font : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            Panel("Card", root, new Vector2(.08f, .2f), new Vector2(.92f, .8f), Card, 66f);
-            panel.Label("Title", root, "SOUND LEVELS", 70, Color.white, TextAnchor.MiddleCenter,
+            var card = Panel("Card", root, new Vector2(.07f, .2f), new Vector2(.93f, .8f), Color.white, 56f)
+                .GetComponent<RoundedPanel>();
+            UiStyle.PaintCard(card);
+            Text title = panel.Label("Title", root, "", 70, UiStyle.Title, TextAnchor.MiddleCenter,
                 new Vector2(.12f, .69f), new Vector2(.88f, .77f));
-            panel.Row(root, "MUSIC", AudioChannel.Music, .57f);
-            panel.Row(root, "NATURE  -  rain, birds, brook", AudioChannel.Nature, .45f);
-            panel.Row(root, "EFFECTS  -  picking, leaves", AudioChannel.Effects, .33f);
+            UiStyle.StyleTitle(title, "Sound Levels", 70);
+            UiSkin.Decorate(title);
+            panel.Row(root, "Music", "piano", UiStyle.Music, UiStyle.Berry, AudioChannel.Music, .57f);
+            panel.Row(root, "Nature", "rain, birds, brook", UiStyle.Leaf2, UiStyle.Leaf, AudioChannel.Nature, .45f);
+            panel.Row(root, "Effects", "picking, leaves", UiStyle.Tap, UiStyle.Orange, AudioChannel.Effects, .33f);
 
-            var back = Panel("Back", root, new Vector2(.27f, .23f), new Vector2(.73f, .3f), Ivory, 44f);
+            var back = Panel("Back", root, new Vector2(.27f, .23f), new Vector2(.73f, .3f), Color.white, 44f);
             var backFace = back.GetComponent<RoundedPanel>();
             // Panel() makes decorative, untappable shapes; a button face must catch taps.
             backFace.raycastTarget = true;
             var backButton = back.gameObject.AddComponent<Button>();
             backButton.targetGraphic = backFace;
-            panel.Label("Back Label", back, "BACK", 44, Ink, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one);
+            panel.Label("Back Label", back, "BACK", 44, Color.white, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one);
+            UiStyle.StyleButton(backButton, ButtonLook.Green, UiStyle.Back, 42);
             backButton.onClick.AddListener(() => CloseIfOpen());
             UiPolish.Apply(root.gameObject);
+            PanelEntrance.For(root.gameObject, card.rectTransform);
             root.gameObject.SetActive(false);
             return panel;
         }
 
-        private void Row(RectTransform root, string title, AudioChannel channel, float y)
+        private void Row(RectTransform root, string title, string caption, string glyph, Color tint, AudioChannel channel, float y)
         {
-            Label(title + " Label", root, title, 34, Color.white, TextAnchor.MiddleLeft,
-                new Vector2(.14f, y + .045f), new Vector2(.7f, y + .09f));
-            Text percent = Label(title + " Percent", root, "", 34, Fill, TextAnchor.MiddleRight,
+            var spot = new GameObject(title + " Badge Spot", typeof(RectTransform)).GetComponent<RectTransform>();
+            spot.SetParent(root, false);
+            Stretch(spot, new Vector2(.14f, y + .045f), new Vector2(.14f, y + .09f));
+            RoundedPanel badge = UiStyle.Badge(spot, glyph, tint, 64f);
+            badge.rectTransform.anchorMin = badge.rectTransform.anchorMax = new Vector2(0f, .5f);
+            badge.rectTransform.pivot = new Vector2(0f, .5f);
+            badge.rectTransform.anchoredPosition = Vector2.zero;
+            // Name and a small, paler hint on one line: "Nature  rain, birds, brook".
+            string hint = "<size=27><color=#" + ColorUtility.ToHtmlStringRGB(UiStyle.Muted) + ">   " + caption + "</color></size>";
+            Text rowName = Label(title + " Label", root, title + hint, 38, UiStyle.ButtonInk, TextAnchor.MiddleLeft,
+                new Vector2(.14f, y + .045f), new Vector2(.72f, y + .09f));
+            rowName.font = UiStyle.TitleFont;
+            rowName.supportRichText = true;
+            rowName.horizontalOverflow = HorizontalWrapMode.Overflow;
+            rowName.rectTransform.offsetMin = new Vector2(84f, 0f);
+            Text percent = Label(title + " Percent", root, "", 34, UiStyle.Accent, TextAnchor.MiddleRight,
                 new Vector2(.7f, y + .045f), new Vector2(.86f, y + .09f));
             Slider slider = MakeSlider(root, new Vector2(.14f, y), new Vector2(.86f, y + .04f));
             slider.value = AudioLevels.Get(channel);
@@ -110,14 +129,17 @@ namespace FruitTree
             var rect = body.GetComponent<RectTransform>();
             rect.SetParent(parent, false);
             Stretch(rect, min, max);
-            var track = Panel("Track", rect, new Vector2(0f, .3f), new Vector2(1f, .7f), Track, 20f);
+            var track = Panel("Track", rect, new Vector2(0f, .3f), new Vector2(1f, .7f), UiStyle.Track, 20f);
             var fillArea = Panel("Fill Area", rect, new Vector2(0f, .3f), new Vector2(1f, .7f), Color.clear, 0f);
-            var fill = Panel("Fill", fillArea, Vector2.zero, Vector2.one, Fill, 20f);
+            UiStyle.Colors(ButtonLook.Green, out Color fillTop, out Color fillBottom, out _, out _);
+            var fill = Panel("Fill", fillArea, Vector2.zero, Vector2.one, fillTop, 20f);
+            fill.GetComponent<RoundedPanel>().BottomColor = fillBottom;
             var handleArea = Panel("Handle Area", rect, Vector2.zero, Vector2.one, Color.clear, 0f);
-            handleArea.offsetMin = new Vector2(24f, 0f);
-            handleArea.offsetMax = new Vector2(-24f, 0f);
-            var handle = Panel("Handle", handleArea, Vector2.zero, new Vector2(0f, 1f), Ivory, 40f);
-            handle.sizeDelta = new Vector2(48f, 0f);
+            handleArea.offsetMin = new Vector2(30f, 0f);
+            handleArea.offsetMax = new Vector2(-30f, 0f);
+            var handle = Panel("Handle", handleArea, Vector2.zero, new Vector2(0f, 1f), Color.white, 35f);
+            handle.sizeDelta = new Vector2(70f, -8f);
+            UiStyle.Paint(handle.GetComponent<RoundedPanel>(), ButtonLook.Cream, 5f);
             // The handle can be grabbed directly, not only the track.
             handle.GetComponent<RoundedPanel>().raycastTarget = true;
             var slider = body.GetComponent<Slider>();

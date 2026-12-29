@@ -32,8 +32,10 @@ namespace FruitTree
         public static void Apply(GameObject root)
         {
             if (root == null) return;
+            // Only the plain built-in font is replaced: titles and icons keep their own.
             if (Font != null)
-                foreach (Text text in root.GetComponentsInChildren<Text>(true)) text.font = Font;
+                foreach (Text text in root.GetComponentsInChildren<Text>(true))
+                    if (text.font == null || text.font.name == "LegacyRuntime") text.font = Font;
             foreach (Button button in root.GetComponentsInChildren<Button>(true))
             {
                 if (button.targetGraphic is RoundedPanel face && face.ShadowColor.a <= 0f)
@@ -70,10 +72,14 @@ namespace FruitTree
             RelayoutSettings(settings);
         }
 
-        /// <summary>Spreads the settings buttons evenly so added rows fit on the card. Rows not added yet are skipped.</summary>
+        /// <summary>
+        /// Spreads the settings evenly so added rows fit on the card, each shown as a
+        /// row with an icon and a switch or value (<see cref="SettingRow"/>), with
+        /// BACK below. Rows not added yet are skipped.
+        /// </summary>
         public static void RelayoutSettings(Transform settings)
         {
-            const float top = .742f, bottom = .085f, gap = .011f;
+            const float top = .79f, bottom = .07f, gap = .013f;
             float slot = (top - bottom) / SettingsOrder.Length;
             for (int i = 0; i < SettingsOrder.Length; i++)
             {
@@ -81,10 +87,13 @@ namespace FruitTree
                 if (rect == null) continue;
                 float y = top - i * slot;
                 bool back = i == SettingsOrder.Length - 1;
-                rect.anchorMin = new Vector2(back ? .27f : .20f, y - slot + gap);
-                rect.anchorMax = new Vector2(back ? .73f : .80f, y);
+                rect.anchorMin = new Vector2(back ? .28f : .11f, y - slot + gap - (back ? .006f : 0f));
+                rect.anchorMax = new Vector2(back ? .72f : .89f, y - (back ? .006f : 0f));
                 rect.offsetMin = Vector2.zero;
                 rect.offsetMax = Vector2.zero;
+                var button = rect.GetComponent<Button>();
+                if (back) UiStyle.StyleButton(button, ButtonLook.Green, UiStyle.Back, 42);
+                else SettingRow.Attach(button);
             }
         }
     }

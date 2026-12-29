@@ -133,6 +133,7 @@ namespace FruitTree
 
         public void CloseSettings()
         {
+            SoundLevelsPanel.CloseIfOpen();
             if (privacyPanel != null) privacyPanel.SetActive(false);
             if (settingsPanel != null) settingsPanel.SetActive(false);
         }
@@ -205,10 +206,11 @@ namespace FruitTree
             // Back on a dimmed, sleeping screen only wakes it.
             if (SleepTimer.ConsumeBack()) return;
             if (Garden.GardenController.HandleBack()) return;
+            // Sound Levels sits over Settings: Back closes it first, not both.
+            if (SoundLevelsPanel.CloseIfOpen()) return;
             if (privacyPanel != null && privacyPanel.activeSelf) { ClosePrivacy(); return; }
             if (helpPanel != null && helpPanel.activeSelf) { CloseHelp(); return; }
             if (settingsPanel != null && settingsPanel.activeSelf) { CloseSettings(); return; }
-            if (SoundLevelsPanel.CloseIfOpen()) return;
             if (DiaryPanel.CloseIfOpen()) return;
             if (CalmPanel.CloseIfOpen()) return;
             if (orchard != null && orchard.IsTreeMenuOpen) { orchard.CloseTreeMenu(); return; }

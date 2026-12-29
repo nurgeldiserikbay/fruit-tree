@@ -21,21 +21,15 @@ namespace FruitTree
 
         public const string ThumbnailFolder = "TreeThumbs/";
         private const float CardHeight = 330f, CardGap = 22f, Inset = 16f;
-        private static readonly Color Veil = new Color(.05f, .12f, .09f, .96f);
-        private static readonly Color Ivory = new Color(.97f, .965f, .89f, 1f);
-        private static readonly Color Current = new Color(.97f, .86f, .61f, 1f);
-        private static readonly Color Locked = new Color(.22f, .29f, .25f, 1f);
-        private static readonly Color Ink = new Color(.18f, .26f, .17f, 1f);
-        private static readonly Color Soft = new Color(.30f, .38f, .28f, 1f);
-        private static readonly Color Pale = new Color(.92f, .94f, .88f, .8f);
-        private static readonly Color Shadow = new Color(.12f, .17f, .14f, 1f);
+        private static readonly Color Veil = new Color(.07f, .10f, .05f, .6f);
+        private static readonly Color Shadow = new Color(.56f, .51f, .42f, .8f);
 
         private sealed class Card
         {
             public Button Button;
             public RoundedPanel Face;
             public RawImage Picture;
-            public Text Name, About, Status;
+            public Text Name, About, Status, Lock;
             public string Id;
         }
 
@@ -62,17 +56,28 @@ namespace FruitTree
             var screen = root.AddComponent<TreeCollectionScreen>();
             screen.open = open;
             screen.font = font != null ? font : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            screen.Label("Title", rect, "MY TREES", 76, Color.white, TextAnchor.MiddleCenter,
+            var sheet = new GameObject("Paper", typeof(RectTransform), typeof(CanvasRenderer), typeof(RoundedPanel));
+            var sheetRect = sheet.GetComponent<RectTransform>();
+            sheetRect.SetParent(rect, false);
+            Stretch(sheetRect, new Vector2(.025f, .018f), new Vector2(.975f, .985f));
+            var paper = sheet.GetComponent<RoundedPanel>();
+            UiStyle.PaintCard(paper);
+            paper.raycastTarget = false;
+            Text title = screen.Label("Title", rect, "", 76, UiStyle.Title, TextAnchor.MiddleCenter,
                 new Vector2(.06f, .915f), new Vector2(.94f, .975f));
+            UiStyle.StyleTitle(title, "My Trees", 76);
+            UiSkin.Decorate(title);
             screen.Label("Subtitle", rect, "Pick every fruit on a tree to open the next one",
-                30, Pale, TextAnchor.MiddleCenter, new Vector2(.06f, .875f), new Vector2(.94f, .915f));
+                30, UiStyle.Muted, TextAnchor.MiddleCenter, new Vector2(.06f, .875f), new Vector2(.94f, .915f));
             screen.BuildList(rect, treeCount);
 
-            var back = MakeButton("Back", rect, new Vector2(.25f, .035f), new Vector2(.75f, .105f), Ivory);
-            screen.Label("Back Label", back.transform, "BACK", 44, Ink, TextAnchor.MiddleCenter,
+            var back = MakeButton("Back", rect, new Vector2(.28f, .038f), new Vector2(.72f, .105f), Color.white);
+            screen.Label("Back Label", back.transform, "BACK", 44, Color.white, TextAnchor.MiddleCenter,
                 Vector2.zero, Vector2.one);
+            UiStyle.StyleButton(back, ButtonLook.Green, UiStyle.Back, 42);
             back.onClick.AddListener(() => close?.Invoke());
             UiPolish.Apply(root);
+            PanelEntrance.For(root, sheetRect);
             root.SetActive(false);
             return screen;
         }
@@ -125,18 +130,19 @@ namespace FruitTree
                 if (entry.Active) activeIndex = i;
                 card.Id = entry.Id;
                 card.Button.interactable = entry.Unlocked;
-                card.Face.color = !entry.Unlocked ? Locked : entry.Active ? Current : Ivory;
+                UiStyle.Paint(card.Face, !entry.Unlocked ? ButtonLook.Disabled : entry.Active ? ButtonLook.Sun : ButtonLook.Cream,
+                    entry.Unlocked ? 7f : 4f);
+                card.Lock.gameObject.SetActive(!entry.Unlocked);
                 card.Picture.texture = Picture(entry.SpeciesId);
                 card.Picture.enabled = card.Picture.texture != null;
                 // A locked tree shows only its dark silhouette.
                 card.Picture.color = entry.Unlocked ? Color.white : Shadow;
-                card.Name.text = (i + 1) + ".  " + entry.Title;
+                card.Name.text = (i + 1) + ".  " + UiStyle.TitleCase(entry.Title);
                 card.About.text = entry.Description;
                 card.Status.text = StatusText(entry);
-                Color text = entry.Unlocked ? Ink : new Color(.86f, .9f, .85f, .8f);
-                card.Name.color = text;
-                card.About.color = entry.Unlocked ? Soft : new Color(.75f, .8f, .75f, .65f);
-                card.Status.color = text;
+                card.Name.color = entry.Unlocked ? UiStyle.Title : UiStyle.Muted;
+                card.About.color = entry.Unlocked ? UiStyle.Ink : new Color(.58f, .52f, .40f, .75f);
+                card.Status.color = !entry.Unlocked ? UiStyle.Muted : entry.Active ? UiStyle.Accent : UiStyle.Muted;
             }
             transform.SetAsLastSibling();
             gameObject.SetActive(true);
@@ -182,7 +188,7 @@ namespace FruitTree
         private Card MakeCard(int index)
         {
             var card = new Card();
-            card.Button = MakeButton("Tree Card", content, Vector2.zero, Vector2.zero, Ivory);
+            card.Button = MakeButton("Tree Card", content, Vector2.zero, Vector2.zero, Color.white);
             var rect = (RectTransform)card.Button.transform;
             rect.anchorMin = new Vector2(0f, 1f);
             rect.anchorMax = new Vector2(1f, 1f);
@@ -207,8 +213,13 @@ namespace FruitTree
 
             float textLeft = Inset * 2f + side;
             card.Name = TextBlock("Tree Name", rect, 44, TextAnchor.LowerLeft, .66f, .93f, textLeft);
+            card.Name.font = UiStyle.TitleFont;
             card.About = TextBlock("Tree Description", rect, 29, TextAnchor.UpperLeft, .27f, .64f, textLeft);
             card.Status = TextBlock("Tree Status", rect, 30, TextAnchor.MiddleLeft, .06f, .27f, textLeft);
+            card.Lock = UiStyle.Icon(rect, UiStyle.Lock, 52, UiStyle.Muted, "Lock");
+            card.Lock.rectTransform.anchorMin = card.Lock.rectTransform.anchorMax = new Vector2(1f, 1f);
+            card.Lock.rectTransform.sizeDelta = new Vector2(60f, 60f);
+            card.Lock.rectTransform.anchoredPosition = new Vector2(-48f, -48f);
             card.Button.onClick.AddListener(() =>
             {
                 if (!string.IsNullOrEmpty(card.Id)) open?.Invoke(card.Id);
@@ -219,7 +230,7 @@ namespace FruitTree
         private Text TextBlock(string name, RectTransform card, int size, TextAnchor alignment,
             float bottom, float top, float left)
         {
-            Text text = Label(name, card, "", size, Ink, alignment,
+            Text text = Label(name, card, "", size, UiStyle.Ink, alignment,
                 new Vector2(0f, bottom), new Vector2(1f, top));
             var rect = text.rectTransform;
             rect.offsetMin = new Vector2(left, 0f);
@@ -240,10 +251,9 @@ namespace FruitTree
             var button = go.GetComponent<Button>();
             button.targetGraphic = face;
             // The face colour itself carries the state, so tints only darken it a little.
+            UiStyle.NeutralTints(button);
+            // A locked tree shows its own muted face, not a faded one.
             var tint = button.colors;
-            tint.normalColor = Color.white;
-            tint.highlightedColor = new Color(.96f, .97f, .94f);
-            tint.pressedColor = new Color(.82f, .87f, .80f);
             tint.disabledColor = Color.white;
             button.colors = tint;
             return button;

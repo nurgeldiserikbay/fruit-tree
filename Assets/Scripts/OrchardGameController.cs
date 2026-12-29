@@ -235,12 +235,33 @@ namespace FruitTree
         public string HomeSummary()
         {
             if (!initialized || progress == null)
-                return "YOUR ORCHARD AWAITS";
+                return "Your orchard is waiting";
             int index = LevelIndex();
             TreeRoundState current = progress.GetTree(progress.ActiveTreeId);
-            return "TREE " + (index + 1) + " / " + Catalog.Length + "     " +
-                current.PickedCount + " / " + current.Definition.FruitCount + " FRUITS";
+            return "Tree " + (index + 1) + " of " + Catalog.Length + "   \u00b7   " +
+                current.PickedCount + " / " + current.Definition.FruitCount + " picked";
         }
+
+        /// <summary>The colour of the fruit on the tree being picked now, for the counter's little fruit.</summary>
+        public Color ActiveFruitColor
+        {
+            get
+            {
+                if (!initialized || progress == null) return DefaultFruitColor;
+                string species = Catalog[LevelIndex()].SpeciesId;
+                if (species != activeFruitSpecies)
+                {
+                    activeFruitSpecies = species;
+                    activeFruitColor = FruitSpeciesProfile.IsSupported(species) ?
+                        FruitSpeciesProfile.Get(species).DisplayColor : DefaultFruitColor;
+                }
+                return activeFruitColor;
+            }
+        }
+
+        private static readonly Color DefaultFruitColor = new Color(.86f, .2f, .16f);
+        private string activeFruitSpecies;
+        private Color activeFruitColor;
 
         private TreeCollectionScreen collectionScreen;
         public bool IsTreeMenuOpen => collectionScreen != null && collectionScreen.IsOpen;

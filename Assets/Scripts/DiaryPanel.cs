@@ -11,15 +11,9 @@ namespace FruitTree
     /// </summary>
     public sealed class DiaryPanel : MonoBehaviour
     {
-        private static readonly Color Veil = new Color(.05f, .12f, .09f, .9f);
-        private static readonly Color Card = new Color(.12f, .255f, .18f, .97f);
-        private static readonly Color Page = new Color(.2f, .36f, .26f, 1f);
-        private static readonly Color Unseen = new Color(.16f, .3f, .21f, 1f);
-        private static readonly Color Ivory = new Color(.97f, .965f, .89f, 1f);
-        private static readonly Color Fill = new Color(.97f, .86f, .61f, 1f);
-        private static readonly Color Ink = new Color(.18f, .26f, .17f, 1f);
-        private static readonly Color Soft = new Color(.8f, .86f, .78f, 1f);
-        private static readonly Color Faint = new Color(.62f, .7f, .62f, 1f);
+        private static readonly Color Veil = new Color(.07f, .10f, .05f, .6f);
+        private static readonly Color Page = new Color(1f, .995f, .965f, 1f);
+        private static readonly Color Faint = new Color(.66f, .61f, .50f, 1f);
         private static DiaryPanel instance;
 
         private Font font;
@@ -27,12 +21,15 @@ namespace FruitTree
         private readonly Text[] titles = new Text[MomentDiary.All.Length];
         private readonly Text[] stories = new Text[MomentDiary.All.Length];
         private readonly Text[] notes = new Text[MomentDiary.All.Length];
+        private readonly Text[] stars = new Text[MomentDiary.All.Length];
 
         public static bool IsOpen => instance != null && instance.gameObject.activeSelf;
 
-        public static void Open(Transform parent, Font font)
+        public static void Open(Transform parent, Font font, GameObject under = null)
         {
             if (instance == null) instance = Build(parent, font);
+            // The calm sheet stays open underneath; hide it so its card does not peek out.
+            if (under != null) CoverBelow.On(instance.gameObject, under);
             instance.transform.SetAsLastSibling();
             instance.gameObject.SetActive(true);
             instance.Refresh();
@@ -59,11 +56,13 @@ namespace FruitTree
                 MomentKind kind = MomentDiary.All[i];
                 System.DateTime? first = MomentDiary.FirstSeen(kind);
                 bool seen = first.HasValue;
-                pages[i].color = seen ? Page : Unseen;
+                pages[i].color = seen ? Page : UiStyle.PaperShade;
+                pages[i].SetOutline(seen ? new Color(.90f, .84f, .72f) : Color.clear, 2f);
                 titles[i].text = seen ? MomentDiary.Title(kind) : "Not seen yet";
-                titles[i].color = seen ? Ivory : Faint;
+                titles[i].color = seen ? UiStyle.Title : Faint;
                 stories[i].text = seen ? MomentDiary.Story(kind) : "Look " + MomentDiary.Hint(kind) + ".";
-                stories[i].color = seen ? Soft : Faint;
+                stories[i].color = seen ? UiStyle.Ink : Faint;
+                stars[i].color = seen ? UiStyle.Gold : new Color(.86f, .81f, .70f);
                 notes[i].text = seen ? MomentDiary.SeenLine(first.Value, Mathf.Max(1, MomentDiary.Count(kind))) : "";
             }
         }
@@ -74,10 +73,14 @@ namespace FruitTree
             root.GetComponent<RoundedPanel>().raycastTarget = true;
             var panel = root.gameObject.AddComponent<DiaryPanel>();
             panel.font = font != null ? font : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            Panel("Card", root, new Vector2(.06f, .12f), new Vector2(.94f, .86f), Card, 66f);
-            panel.Label("Title", root, "DIARY", 64, Color.white, TextAnchor.MiddleCenter,
+            var card = Panel("Card", root, new Vector2(.06f, .12f), new Vector2(.94f, .86f), Color.white, 56f)
+                .GetComponent<RoundedPanel>();
+            UiStyle.PaintCard(card);
+            Text title = panel.Label("Title", root, "", 64, UiStyle.Title, TextAnchor.MiddleCenter,
                 new Vector2(.12f, .785f), new Vector2(.88f, .845f));
-            panel.Label("Subtitle", root, "Small moments seen in the orchard", 30, Soft, TextAnchor.MiddleCenter,
+            UiStyle.StyleTitle(title, "Diary", 68);
+            UiSkin.Decorate(title);
+            panel.Label("Subtitle", root, "Small moments seen in the orchard", 30, UiStyle.Muted, TextAnchor.MiddleCenter,
                 new Vector2(.12f, .748f), new Vector2(.88f, .78f));
 
             const float top = .73f, height = .108f, gap = .016f;
@@ -85,24 +88,30 @@ namespace FruitTree
             {
                 float high = top - i * (height + gap);
                 var page = Panel("Page " + MomentDiary.All[i], root, new Vector2(.1f, high - height),
-                    new Vector2(.9f, high), Page, 40f);
+                    new Vector2(.9f, high), Page, 36f);
                 panel.pages[i] = page.GetComponent<RoundedPanel>();
-                panel.titles[i] = panel.Label("Title", page, "", 38, Ivory, TextAnchor.MiddleLeft,
-                    new Vector2(.06f, .6f), new Vector2(.94f, .92f));
-                panel.stories[i] = panel.Label("Story", page, "", 28, Soft, TextAnchor.MiddleLeft,
+                UiStyle.PaintInset(panel.pages[i], Page);
+                panel.titles[i] = panel.Label("Title", page, "", 40, UiStyle.Title, TextAnchor.MiddleLeft,
+                    new Vector2(.06f, .6f), new Vector2(.84f, .92f));
+                panel.titles[i].font = UiStyle.TitleFont;
+                panel.stories[i] = panel.Label("Story", page, "", 28, UiStyle.Ink, TextAnchor.MiddleLeft,
                     new Vector2(.06f, .33f), new Vector2(.94f, .6f));
-                panel.notes[i] = panel.Label("Seen", page, "", 26, Fill, TextAnchor.MiddleLeft,
+                panel.notes[i] = panel.Label("Seen", page, "", 26, UiStyle.Accent, TextAnchor.MiddleLeft,
                     new Vector2(.06f, .07f), new Vector2(.94f, .33f));
+                panel.stars[i] = UiStyle.Icon(page, UiStyle.Star, 54, UiStyle.Gold, "Star");
+                UiStyle.Anchor(panel.stars[i].rectTransform, new Vector2(.84f, .5f), new Vector2(.97f, .98f));
             }
 
-            var back = Panel("Back", root, new Vector2(.3f, .155f), new Vector2(.7f, .22f), Ivory, 44f);
+            var back = Panel("Back", root, new Vector2(.3f, .155f), new Vector2(.7f, .22f), Color.white, 44f);
             var backFace = back.GetComponent<RoundedPanel>();
             backFace.raycastTarget = true;
             var backButton = back.gameObject.AddComponent<Button>();
             backButton.targetGraphic = backFace;
-            panel.Label("Back Label", back, "BACK", 44, Ink, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one);
+            panel.Label("Back Label", back, "BACK", 44, Color.white, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one);
+            UiStyle.StyleButton(backButton, ButtonLook.Green, UiStyle.Back, 42);
             backButton.onClick.AddListener(() => CloseIfOpen());
             UiPolish.Apply(root.gameObject);
+            PanelEntrance.For(root.gameObject, card.rectTransform);
             root.gameObject.SetActive(false);
             return panel;
         }

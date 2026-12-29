@@ -1,5 +1,19 @@
 # Fruit Tree development state
 
+## A storybook look for every menu (2026-12-29)
+
+- [x] The user found the menus "boring and unattractive". Every window and the HUD now share one storybook look (`UiStyle`, put on the scene-built menus by `UiSkin` once every bootstrap has added its buttons; the calm panel, diary, trees and garden build themselves in it):
+  - a rounded, friendly title font (Sniglet ExtraBold, SIL OFL) and real icons (Material Icons Round, Apache 2.0), both shipped with their licences in `Resources/Fonts`;
+  - cream paper cards with a soft shadow, and raised buttons in leaf green, warm orange or cream, each with an icon beside its label (`IconLabel`, `RoundedPanel` lip, gloss and gradient);
+  - button labels in friendly title case ("Play", "My Trees", "How to Play", "Sound On") instead of capitals (`UiStyle.ButtonCase`; short marks like "II" or "HOLD 3s" are left alone);
+  - the home screen shows where you are ("Tree 1 of 10 · 0 / 150 picked") above a large Play button, then My Trees and My Garden, then Settings and How to Play;
+  - settings are rows with a coloured icon badge, the name, and a switch, the chosen value or an arrow (`SettingRow`); Sound Levels says what each slider covers (piano; rain, birds, brook; picking, leaves);
+  - the garden's seed count sits on a card with a seed badge and reads "1 seed" / "3 seeds".
+- [x] A window opened over another (help or privacy over settings, settings over pause, sound levels over settings and home, the diary over the calm panel) now hides the one below while it is open, so no card edges or buttons peek out round it (`CoverBelow`, `PanelEntrance.SetCovered`). The lower window stays open, so the screen flow and Back work as before.
+- [x] Fixed: Back on Sound Levels closed Settings and left Sound Levels open on its own. Back and closing Settings now close Sound Levels first.
+- [x] **Verified:** EditMode 248/248 (3 new: title case for button labels; mixed case and short marks left alone; a covered window hides but stays open). PlayMode 16/16. Editor shots of all 11 screens (home, settings, sound levels, privacy, help, garden, HUD, pause, trees, calm, diary) before and after.
+- [ ] On the phone: the new menus feel friendlier, and nothing is cut off on the Redmi's tall screen.
+
 ## Smoother on phones (2026-12-29)
 
 - [x] The user said the game stutters. The game drew every frame at the Redmi's full 1220x2712 (3.3 million pixels of leaves). On phones the 3D view is now drawn with its short side at 960 px on GRAPHICS: HIGH and 720 px on LOW or on phones with little memory, and the phone's display scaler stretches it (`MobilePerformanceBudget.RenderSize`, applied again when GRAPHICS changes). That is 38% fewer pixels on HIGH and 65% fewer on LOW.
