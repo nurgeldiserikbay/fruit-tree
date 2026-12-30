@@ -1,5 +1,14 @@
 # Fruit Tree development state
 
+## Realistic far land for every theme (2026-12-31)
+
+- [x] The user found the drawn horizon silhouettes poor and made eight realistic strips of distant land in ChatGPT, from the orchard concept, with a transparent sky. The scenes: orchard country, park woods, an old town, snowy peaks, cedar hills with blossom, karst towers, a lake shore, a Tuscan cypress garden. The originals are kept outside the build in `Art/References`.
+  - **Prepared once:** each picture is cropped to its land, from the first tree tops down to where its own pale mist begins. Stray specks are dropped. Meadow and City Park had edges that did not join, so they got a soft cross-fade, and every strip now wraps seamlessly. Each is resampled to 2048×256 and saved in `Resources/Backdrops`. Import: no mipmaps (the strip is always seen near 1:1, so the jump in angle behind the view leaves no seam), repeats sideways, ASTC high quality. About 2 MB more APK.
+  - **Drawn by the sky** (`SoftSky.shader` `PaintStrip`, `HorizonPhoto`): four copies wrap round the horizon. The strip's height comes from the picture's own proportions, so nothing is stretched. Its foot sits just under the horizon, where the fogged ground ends, and dissolves into the same mist. It is lit by the hour and the weather, and its far top takes on more of the air than its near foot. Evening Garden is tinted warm. The live sky, clouds, cloud bank, mist veil and night stay as before. The evening garden's copies alternate with mirror images: a cross-fade ghosted its cypresses, and the symmetry suits a formal garden.
+  - **Replaces:** the drawn hills (kept as a fallback when a picture is missing), the sky's painted lake beside the lake strip, and the low-poly distant trees, which looked like toys in front of the strip. They are no longer built. Only the theme on show is in memory: the previous strip is unloaded on a switch.
+- [x] **Verified:** EditMode 255/255. Two new tests: every theme has a 2048×256 strip that wraps (mirrored for the evening garden), with no mipmaps, its foot under the horizon and a low top; the sky shows the strip in place of the hills and brings the hills back without it. PlayMode 16/16: the park shows its strip and its distant trees are neither shown nor built. Editor shots for every theme: two outward views, the wide view and the game view, then 6:30, 19:00, 20:30, 23:00, mist and rain over the meadow, the evening garden at 19:00 and the mountains at dawn. APK built.
+- [ ] On the phone: the strips in every theme, their sharpness, and no seam while turning.
+
 ## A forked, mossy trunk (2026-12-29)
 
 - [x] As in the orchard concept, the grown trunk now forks low into leaders instead of running up the middle as one pole (`TreeGenerator.Generate`):

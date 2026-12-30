@@ -104,6 +104,52 @@ namespace FruitTree.Tests
         }
 
         [Test]
+        public void EveryThemeHasARealisticStripOfFarLand()
+        {
+            for (int i = 0; i < EnvironmentThemes.Count; i++)
+            {
+                var theme = (EnvironmentTheme)i;
+                HorizonPhoto photo = HorizonPhoto.For(theme);
+                Texture2D strip = photo.Load();
+                Assert.IsNotNull(strip, theme.ToString());
+                // A small strip of land, not a 4K sky: one is in memory at a time.
+                Assert.AreEqual(HorizonPhoto.Width, strip.width, theme.ToString());
+                Assert.AreEqual(HorizonPhoto.Height, strip.height, theme.ToString());
+                Assert.AreEqual(1, strip.mipmapCount, theme + ": seen near 1:1, so no mipmaps and no seam behind the view");
+                Assert.AreEqual(photo.Mirrored ? TextureWrapMode.Mirror : TextureWrapMode.Repeat, strip.wrapModeU,
+                    theme + " wraps round the horizon");
+                Assert.AreEqual(TextureWrapMode.Clamp, strip.wrapModeV, theme.ToString());
+                if (photo.Mirrored) Assert.AreEqual(0, HorizonPhoto.Copies % 2, "mirrored copies pair up at 360 degrees");
+                // Its foot sinks into the mist just under the horizon; the sky over the tree stays open.
+                Assert.That(photo.Bottom, Is.InRange(-.08f, -.02f), theme.ToString());
+                Assert.That(photo.Top, Is.InRange(.05f, .25f), theme.ToString());
+                Assert.That(photo.Look.z, Is.InRange(.1f, .35f), theme + " fades into the ground mist");
+            }
+        }
+
+        [Test]
+        public void SoftSkyShowsTheStripInPlaceOfTheDrawnHills()
+        {
+            var material = new Material(Shader.Find("FruitTree/SoftSky"));
+            try
+            {
+                Assert.AreEqual(0f, material.GetFloat("_BackdropOn"), "a bare material shows the drawn hills");
+                HorizonPhoto photo = HorizonPhoto.For(EnvironmentTheme.Mountains);
+                Texture2D strip = photo.Load();
+                photo.ApplyTo(material, strip);
+                Assert.AreEqual(1f, material.GetFloat("_BackdropOn"));
+                Assert.AreSame(strip, material.GetTexture("_Backdrop"));
+                Vector4 band = material.GetVector("_BackdropBand");
+                Assert.AreEqual(photo.Bottom, band.x, 1e-5f);
+                Assert.AreEqual(photo.Span, band.y, 1e-5f);
+                Assert.AreEqual(HorizonPhoto.Copies, band.z);
+                photo.ApplyTo(material, null);
+                Assert.AreEqual(0f, material.GetFloat("_BackdropOn"), "without its picture the drawn hills come back");
+            }
+            finally { Object.DestroyImmediate(material); }
+        }
+
+        [Test]
         public void SoftSkySupportsAtmosphericHazeWithoutPanoramaTexture()
         {
             Shader shader = Shader.Find("FruitTree/SoftSky");

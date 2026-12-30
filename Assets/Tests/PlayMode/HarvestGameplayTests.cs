@@ -405,13 +405,11 @@ namespace FruitTree.Tests
                 environment.UseForTree(1);
                 Assert.AreSame(parkMesh, sceneryMesh.sharedMesh,
                     "Revisiting a biome must reuse cached geometry.");
-                var orchard = scenery.transform.Find("Distant Orchard").GetComponent<MeshFilter>();
-                Mesh parkOrchard = orchard.sharedMesh;
-                Assert.IsNotNull(parkOrchard);
-                environment.UseForTree(0);
-                Assert.AreNotSame(parkOrchard, orchard.sharedMesh, "Each biome has its own far trees.");
-                environment.UseForTree(1);
-                Assert.AreSame(parkOrchard, orchard.sharedMesh, "and revisiting it reuses them.");
+                var orchard = scenery.transform.Find("Distant Orchard");
+                Assert.IsTrue(environment.HorizonStripShown, "The park's far land is the realistic strip.");
+                Assert.IsFalse(orchard.GetComponent<MeshRenderer>().enabled,
+                    "It brings its own trees, so the soft 3D ones stand aside.");
+                Assert.IsNull(orchard.GetComponent<MeshFilter>().sharedMesh, "and are not even built.");
                 Assert.AreEqual(2, sound.CachedThemeClipCount,
                     "Revisiting a biome must reuse the small cached ambient clip.");
 

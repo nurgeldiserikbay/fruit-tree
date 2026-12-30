@@ -37,6 +37,14 @@ Shader "FruitTree/SoftSky"
         _NearForm ("Near: pointed, pillar", Vector) = (0,0,0,0)
         _SnowColor ("Snow", Color) = (0.96,0.97,1,1)
         _Water ("Lake Below The Horizon", Range(0,1)) = 0
+        // A realistic strip of far land wrapped round the horizon, drawn in
+        // place of the silhouettes above when the theme has one. It holds no
+        // sky: the clouds, the hour and the weather stay live around it.
+        _BackdropOn ("Backdrop Strip", Range(0,1)) = 0
+        [NoScaleOffset] _Backdrop ("Backdrop Strip (wraps sideways)", 2D) = "black" {}
+        _BackdropBand ("Strip: foot, height, copies, turn", Vector) = (-0.05,0.18,4,0)
+        _BackdropLook ("Strip: air far, air near, mist at the foot", Vector) = (0.22,0.06,0.2,0)
+        _BackdropTint ("Strip Tint", Color) = (1,1,1,1)
     }
     SubShader
     {
@@ -69,6 +77,9 @@ Shader "FruitTree/SoftSky"
             float4 _NearColor, _NearShape, _NearCrowns, _NearExtra, _NearForm;
             float4 _SnowColor;
             float _Water;
+            float _BackdropOn;
+            sampler2D _Backdrop;
+            float4 _BackdropBand, _BackdropLook, _BackdropTint;
             // Global from the scenery: the direction towards the sun, and in w
             // how strongly it shines (weather and hour). Unset (zero) falls back
             // to a sun high on one side.
@@ -312,6 +323,25 @@ Shader "FruitTree/SoftSky"
                 return lerp(sky, land, cover * color.a);
             }
 
+            // The realistic strip of far land: lit by the hour and the weather,
+            // its far top taking on more of the air than its near foot, which
+            // dissolves into the mist the fogged ground ends in.
+            float3 PaintStrip(float3 sky, float y, float u, float3 light, float3 air)
+            {
+                float v = (y - _BackdropBand.x) / _BackdropBand.y;
+                if (v <= 0.0 || v >= 1.0) return sky;
+                // Looking out, u grows to the left: run the strip the other way so it reads unmirrored.
+                // No mipmaps (the strip is always seen near 1:1), so the jump in u behind the view is not a seam.
+                float x = (1.0 - u) * _BackdropBand.z + _BackdropBand.w;
+                float4 strip = tex2Dlod(_Backdrop, float4(x, v, 0.0, 0.0));
+                if (strip.a <= 0.0) return sky;
+                float3 land = strip.rgb * _BackdropTint.rgb * light;
+                land = lerp(land, air, lerp(_BackdropLook.y, _BackdropLook.x, v));
+                float mist = max(1.0 - smoothstep(0.0, _BackdropLook.z, v), 1.0 - smoothstep(-.058, -.03, y));
+                land = lerp(land, unity_FogColor.rgb, mist);
+                return lerp(sky, land, strip.a);
+            }
+
             // One puff of a cumulus tower, an ellipse: keeps the deepest puff's
             // depth (1 in its middle, 0 on its edge) and its outward direction.
             void Puff(float2 p, float2 centre, float2 radius, inout float depth, inout float2 normal)
@@ -440,7 +470,8 @@ Shader "FruitTree/SoftSky"
                     // Below the horizon the sky becomes the scene's mist, so
                     // the fogged 3D ground meets it without an edge.
                     sky = lerp(sky, unity_FogColor.rgb, 1.0 - smoothstep(-.03, .015, y));
-                    if (_Water > 0.0 && y < .002)
+                    // (A strip of far land brings its own lake.)
+                    if (_Water > 0.0 && _BackdropOn < .5 && y < .002)
                     {
                         // A calm lake: the sky's colour in long soft ripples.
                         float ripple = tex2Dlod(_PaintNoise,
@@ -456,7 +487,9 @@ Shader "FruitTree/SoftSky"
                         sky = lerp(sky, water, _Water * smoothstep(.002, -.004, y));
                     }
                     float aa = max(fwidth(y) * 1.5, .0004);
-                    if (y < _LandTop)
+                    if (_BackdropOn > .5)
+                        sky = PaintStrip(sky, y, u, light, air);
+                    else if (y < _LandTop)
                     {
                         sky = PaintLand(sky, y, u, aa, _FarColor, _FarShape, _FarCrowns,
                             _FarExtra, _FarForm, 3.1, light, _Aerial.x, sideToSun, air);

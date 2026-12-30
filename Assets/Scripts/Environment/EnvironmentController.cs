@@ -296,9 +296,16 @@ namespace FruitTree
                 themeMeshes[index] = CreateSceneryMesh(theme);
             sceneryMesh = themeMeshes[index];
             if (sceneryFilter != null) sceneryFilter.sharedMesh = sceneryMesh;
-            if (orchardMeshes[index] == null)
+            // The realistic far land brings its own trees, and the soft 3D ones
+            // looked like toys in front of it: they stand only before the drawn hills.
+            bool farTrees = !HorizonStripShown;
+            if (farTrees && orchardMeshes[index] == null)
                 orchardMeshes[index] = DistantOrchard.Create(theme);
-            if (orchardFilter != null) orchardFilter.sharedMesh = orchardMeshes[index];
+            if (orchardFilter != null)
+            {
+                orchardFilter.sharedMesh = farTrees ? orchardMeshes[index] : null;
+                orchardFilter.GetComponent<MeshRenderer>().enabled = farTrees;
+            }
             ThemeChanged?.Invoke(theme);
         }
 
@@ -328,14 +335,32 @@ namespace FruitTree
             return Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(progress));
         }
 
-        /// <summary>The theme's painted sky and its textured ground.</summary>
+        /// <summary>The theme's painted sky, its strip of far land and its textured ground.</summary>
         private void ApplyBackdrop(EnvironmentTheme theme)
         {
             backdrop = PaintedBackdrop.For(theme);
             backdrop.ApplyTo(skyMaterial);
+            ApplyHorizonStrip(theme);
             ApplyPhotoScene(theme);
         }
 
+        /// <summary>
+        /// The realistic strip of far land over the painted silhouettes; only the
+        /// theme on show stays in memory. Without its image the drawn hills remain.
+        /// </summary>
+        private void ApplyHorizonStrip(EnvironmentTheme theme)
+        {
+            Texture2D previous = horizonStrip;
+            HorizonPhoto photo = HorizonPhoto.For(theme);
+            horizonStrip = photo.Load();
+            photo.ApplyTo(skyMaterial, horizonStrip);
+            if (previous != null && previous != horizonStrip && Application.isPlaying)
+                Resources.UnloadAsset(previous);
+        }
+
+        private Texture2D horizonStrip;
+        /// <summary>The far land on show is the realistic strip, not the drawn silhouettes.</summary>
+        public bool HorizonStripShown => horizonStrip != null;
         private PaintedBackdrop backdrop;
         private bool photoSceneActive;
         private PhotoScene photoScene;

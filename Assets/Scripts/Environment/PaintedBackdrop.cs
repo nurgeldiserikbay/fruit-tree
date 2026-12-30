@@ -43,7 +43,9 @@ namespace FruitTree
     /// (aerial perspective), so the far hills take on the hour's sky. It matches
     /// the picture-book trees, has no seams or blur, follows weather and the
     /// hour, and replaces the 4K photo panoramas that clashed with the painted
-    /// scene and filled the download.
+    /// scene and filled the download. Where a theme has its realistic strip of
+    /// far land (<see cref="HorizonPhoto"/>) the silhouettes give way to it and
+    /// the clouds, mist and air stay.
     /// </summary>
     public readonly struct PaintedBackdrop
     {
