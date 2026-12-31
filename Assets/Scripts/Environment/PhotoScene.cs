@@ -2,7 +2,11 @@ using UnityEngine;
 
 namespace FruitTree
 {
-    /// <summary>The tiling photo ground of one theme, under its painted sky.</summary>
+    /// <summary>
+    /// The tiling photo ground of one theme, under its painted sky. The green
+    /// places share one real lawn (ambientCG Grass004, CC0) in near-natural
+    /// tints, so the ground matches the realistic landscapes behind it.
+    /// </summary>
     public readonly struct PhotoScene
     {
         public readonly string Ground;
@@ -30,11 +34,11 @@ namespace FruitTree
             switch (theme)
             {
                 case EnvironmentTheme.Park:
-                    return new PhotoScene("Grass", new Color(.8f, 1.08f, .6f), true);
+                    return new PhotoScene("Lawn", new Color(1.22f, 1.3f, 1.02f), true);
                 case EnvironmentTheme.CityPark:
-                    return new PhotoScene("Grass", new Color(.66f, .88f, .5f), true, .8f);
+                    return new PhotoScene("Lawn", new Color(1.12f, 1.16f, .98f), true, .8f);
                 case EnvironmentTheme.Mountains:
-                    return new PhotoScene("Grass", new Color(.74f, .86f, .5f), true, .72f);
+                    return new PhotoScene("Lawn", new Color(1.26f, 1.15f, .96f), true, .72f);
                 case EnvironmentTheme.JapaneseGarden:
                     return new PhotoScene("Gravel", new Color(.73f, .79f, .83f), false);
                 case EnvironmentTheme.ChineseGarden:
@@ -42,9 +46,9 @@ namespace FruitTree
                 case EnvironmentTheme.Lakeside:
                     return new PhotoScene("Shore", new Color(1.1f, 1.05f, .95f), false);
                 case EnvironmentTheme.EveningGarden:
-                    return new PhotoScene("Grass", new Color(.39f, .49f, .41f), true, .48f);
+                    return new PhotoScene("Lawn", new Color(.66f, .66f, .8f), true, .48f);
                 default:
-                    return new PhotoScene("MeadowGrass", new Color(1.15f, 1.62f, .95f), true);
+                    return new PhotoScene("Lawn", new Color(1.32f, 1.36f, 1.08f), true);
             }
         }
     }

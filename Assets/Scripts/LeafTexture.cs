@@ -4,17 +4,31 @@ using UnityEngine;
 namespace FruitTree
 {
     /// <summary>
-    /// A clean painted leaf for each species, drawn once at start-up instead of
-    /// shipped as a photo: its own outline (round apple, slim pointed cherry,
-    /// long peach, glossy citrus, narrow pomegranate), a deep green that is
-    /// darker towards the edge, a pale midrib and faint side veins. Laid out on
-    /// the same diagonal as the old photo leaf (stem lower left, tip upper
-    /// right), so the leaf cards' UVs, the wind and the tap test still fit.
-    /// Readable on the CPU: a tap on a leaf's empty corner passes through.
+    /// The leaves of each species, drawn once at start-up instead of shipped
+    /// as a photo. Every leaf card carries a small spray: a thin twig with
+    /// seven to eleven life-size leaves in the species' own outline (round
+    /// apple, slim pointed cherry, long peach, glossy citrus, narrow
+    /// pomegranate), each a slightly different green, folded along a pale
+    /// midrib, darker at the stalk and the rim, with a soft sheen, and the odd
+    /// one turned to show its pale underside. Behind the twig sit a few leaves
+    /// of the next spray in the crown's own shade, so the leaf mass has depth
+    /// and few gaps. Leaves that overlap cast a soft shadow on the ones
+    /// beneath. So the crown reads as thousands of real leaves, like the
+    /// realistic landscapes behind it, with the same cards and vertices.
+    /// Laid out on the same diagonal as the old photo leaf (stem lower left,
+    /// tip upper right) and kept inside the card's outline, so the leaf
+    /// cards' UVs, the wind and the tap test still fit. Readable on the CPU:
+    /// a tap between the leaves passes through.
     /// </summary>
     public static class LeafTexture
     {
         public const int Size = 256;
+        /// <summary>The shader's alpha cutoff; the smaller copies keep this much leaf.</summary>
+        public const float Cutoff = .45f;
+        // A card's frame is this much wider than long (ProceduralMesh.Leaf).
+        private const float Aspect = 1.2f;
+        // Real leaves are narrower than the old one-leaf card.
+        private const float Slim = .7f;
 
         private readonly struct Shape
         {
@@ -34,9 +48,34 @@ namespace FruitTree
             }
         }
 
+        /// <summary>How a species' leaves sit on their twig.</summary>
+        private readonly struct Spray
+        {
+            public readonly int Leaves;
+            public readonly float Length, Gloss, Tilt;
+            public readonly Color Twig;
+
+            public Spray(int leaves, float length, float gloss, float tilt, Color twig)
+            {
+                Leaves = leaves;
+                Length = length;
+                Gloss = gloss;
+                Tilt = tilt;
+                Twig = twig;
+            }
+        }
+
+        private struct Placed
+        {
+            public Vector2 Root, Along, Across;
+            public float Length, Light;
+            public Color Colour;
+            public bool Back;
+        }
+
         private static readonly Dictionary<string, Texture2D> Cache = new Dictionary<string, Texture2D>();
 
-        /// <summary>The species' leaf (made on first use and kept).</summary>
+        /// <summary>The species' leaves (made on first use and kept).</summary>
         public static Texture2D For(string species)
         {
             string key = species ?? "apple";
@@ -60,6 +99,25 @@ namespace FruitTree
                 case "mandarin": return new Shape(.45f, .31f, .9f, 1.2f, 0f, 0f, new Color(.20f, .40f, .14f));
                 case "pomegranate": return new Shape(.50f, .23f, 1f, 1.1f, 0f, 0f, new Color(.25f, .45f, .15f));
                 default: return new Shape(.45f, .38f, .75f, 1.1f, 22f, .06f, new Color(.31f, .50f, .17f));
+            }
+        }
+
+        private static Spray SprayFor(string species)
+        {
+            var brown = new Color(.33f, .26f, .17f);
+            var greenTwig = new Color(.27f, .35f, .16f);
+            switch (species)
+            {
+                case "pear": return new Spray(9, .40f, .35f, 50f, brown);
+                case "cherry": return new Spray(9, .42f, .3f, 44f, new Color(.38f, .22f, .17f));
+                case "peach": return new Spray(11, .46f, .25f, 38f, new Color(.40f, .24f, .17f));
+                case "apricot": return new Spray(8, .38f, .3f, 54f, new Color(.38f, .24f, .16f));
+                case "plum": return new Spray(9, .38f, .25f, 48f, brown);
+                case "orange":
+                case "lemon":
+                case "mandarin": return new Spray(7, .46f, .7f, 46f, greenTwig);
+                case "pomegranate": return new Spray(11, .35f, .4f, 42f, new Color(.36f, .27f, .17f));
+                default: return new Spray(9, .40f, .35f, 52f, brown);
             }
         }
 
@@ -87,57 +145,298 @@ namespace FruitTree
             return Mathf.Max(half, .016f * (1f - Mathf.SmoothStep(0f, .1f, t)));
         }
 
+        /// <summary>
+        /// How far from the middle (in card widths) the card's own outline
+        /// reaches at <paramref name="along"/>: the leaf mesh is a hexagon,
+        /// narrow at the stem, full width from 0.19 to its widest point,
+        /// 0.3 at 0.81 and closed at the tip.
+        /// </summary>
+        public static float CardHalfWidth(float along)
+        {
+            if (along <= 0f || along >= 1f) return 0f;
+            if (along < .19f) return .5f * along / .19f;
+            if (along < .41f) return .5f;
+            if (along < .81f) return Mathf.Lerp(.5f, .3f, (along - .41f) / .4f);
+            return .3f * (1f - along) / .19f;
+        }
+
+        // In card units: x across (times Aspect, so shapes are not squashed), y along.
+        private static Vector2 ToCard(float a, float b)
+        {
+            float along = (a + b) / 1.4f + .5f;
+            float across = (a - b) / 1.4f / .74f;
+            return new Vector2(across * Aspect, along);
+        }
+
+        private static bool InsideCard(Vector2 p, float margin)
+        {
+            return Mathf.Abs(p.x / Aspect) < CardHalfWidth(p.y) - margin;
+        }
+
+        private static float TwigX(float along) => .02f * Mathf.Sin(2f * Mathf.PI * along);
+
+        private static uint Hash(string text)
+        {
+            uint hash = 2166136261;
+            foreach (char c in text) hash = (hash ^ c) * 16777619;
+            return hash;
+        }
+
+        // Shrinks the leaf until all of it sits inside the card's outline.
+        private static float Fit(Shape shape, Vector2 root, Vector2 along, Vector2 across, float length)
+        {
+            for (int tries = 0; tries < 14; tries++)
+            {
+                bool fits = true;
+                for (float u = .3f; u <= 1.001f && fits; u += .1f)
+                {
+                    float half = HalfWidth(shape, u) * Slim * length;
+                    Vector2 mid = root + along * (u * length);
+                    fits = InsideCard(mid + across * half, .025f) && InsideCard(mid - across * half, .025f);
+                }
+                if (fits) return length;
+                length *= .92f;
+            }
+            return length;
+        }
+
+        private static List<Placed> Arrange(string species, Shape shape, Spray spray)
+        {
+            var random = new System.Random((int)(Hash(species) & 0x7fffffff));
+            float Range(float low, float high) => low + (float)random.NextDouble() * (high - low);
+            var leaves = new List<Placed>();
+
+            // Behind the twig, a few leaves of the next spray in the crown's
+            // own shade: they close the gaps and give the leaf mass its depth.
+            float[] backRows = { .24f, .44f, .62f };
+            foreach (float row in backRows)
+                for (int s = -1; s <= 1; s += 2)
+                {
+                    float y = row + Range(-.04f, .04f);
+                    var root = new Vector2(s * Range(.42f, .6f) * CardHalfWidth(y) * Aspect, y);
+                    float degrees = s * Range(10f, 42f);
+                    float radians = degrees * Mathf.Deg2Rad;
+                    var along = new Vector2(Mathf.Sin(radians), Mathf.Cos(radians));
+                    var across = new Vector2(along.y, -along.x);
+                    root -= along * (spray.Length * .35f);
+                    float length = Fit(shape, root, along, across, spray.Length * Range(.85f, 1f));
+                    float deep = Range(.6f, .74f);
+                    Color colour = shape.Green * deep;
+                    float grey = colour.grayscale;
+                    colour = Color.Lerp(colour, new Color(grey * .9f, grey, grey * 1.08f), .18f);
+                    leaves.Add(new Placed
+                    {
+                        Root = root, Along = along, Across = across, Length = length,
+                        Light = Range(0f, 1f) < .5f ? 1f : -1f, Colour = colour, Back = true
+                    });
+                }
+            int sides = spray.Leaves - 1;
+            int underside = 1 + random.Next(Mathf.Max(1, sides - 1));
+            for (int i = 0; i <= sides; i++)
+            {
+                bool tip = i == sides;
+                float t = sides > 1 ? i / (float)(sides - 1) : 0f;
+                float y = tip ? .6f : .13f + t * .6f;
+                var root = new Vector2(TwigX(y), y);
+                float side = i % 2 == 0 ? 1f : -1f;
+                float degrees = tip ? Range(-5f, 5f) : side * (spray.Tilt * (1f - .4f * t) + Range(-6f, 6f));
+                float radians = degrees * Mathf.Deg2Rad;
+                var along = new Vector2(Mathf.Sin(radians), Mathf.Cos(radians));
+                var across = new Vector2(along.y, -along.x);
+                float length = spray.Length * Range(.9f, 1.05f) *
+                    (tip ? .95f : Mathf.Lerp(.82f, 1f, Mathf.SmoothStep(0f, .35f, t)) * (1f - .15f * t));
+                length = Fit(shape, root, along, across, length);
+                // Each leaf its own green: a little lighter or darker, a touch yellower or bluer.
+                float bright = Range(.86f, 1.14f);
+                float warm = Range(-.03f, .045f);
+                Color colour = shape.Green * bright + new Color(warm, warm * .5f, -warm * .4f);
+                if (i == underside)
+                    colour = Color.Lerp(colour, new Color(.47f, .55f, .42f), .55f);
+                leaves.Add(new Placed
+                {
+                    Root = root, Along = along, Across = across, Length = length,
+                    Light = Range(0f, 1f) < .5f ? 1f : -1f, Colour = colour
+                });
+            }
+            return leaves;
+        }
+
+        // How much of the leaf covers p (0-1, soft over about a texel), with its local u and v.
+        private static float Cover(Shape shape, Placed leaf, Vector2 p, float texel, out float u, out float v, out float half)
+        {
+            Vector2 d = p - leaf.Root;
+            u = Vector2.Dot(d, leaf.Along) / leaf.Length;
+            float side = Vector2.Dot(d, leaf.Across);
+            half = HalfWidth(shape, u) * Slim * leaf.Length;
+            v = half > 0f ? side / half : 0f;
+            if (half <= 0f) return 0f;
+            return Mathf.Clamp01((half - Mathf.Abs(side)) / texel + .5f);
+        }
+
         public static Texture2D Create(string species)
         {
             Shape shape = ShapeFor(species);
-            var pixels = new Color32[Size * Size];
-            // One texel across the leaf in card units, for a soft one-texel edge.
-            const float texel = 1f / Size / 1.4f / .74f;
-            Color green = shape.Green;
+            Spray spray = SprayFor(species);
+            List<Placed> leaves = Arrange(species, shape, spray);
+            const int count = Size * Size;
+            var colour = new Color[count];
+            var alpha = new float[count];
+            var where = new Vector2[count];
+            float texel = Aspect * 1.4f / Size;
             for (int py = 0; py < Size; py++)
                 for (int px = 0; px < Size; px++)
-                {
-                    float a = (px + .5f) / Size - .5f, b = (py + .5f) / Size - .5f;
-                    // Undo the diagonal layout (ProceduralMesh.LeafArtUV).
-                    float along = (a + b) / 1.4f + .5f;
-                    float across = (a - b) / 1.4f / .74f;
-                    float half = HalfWidth(shape, along);
-                    float inside = half > 0f ? Mathf.Clamp01((half - Mathf.Abs(across)) / texel + .5f) : 0f;
-                    Color color = green;
-                    if (inside > 0f)
-                    {
-                        float t = Mathf.Clamp01(along);
-                        float toEdge = Mathf.Clamp01(Mathf.Abs(across) / Mathf.Max(half, .001f));
-                        // Fuller green in the middle, deeper at the rim.
-                        color *= Mathf.Lerp(1.1f, .78f, toEdge * toEdge);
-                        // The two halves fold slightly along the midrib.
-                        color *= across > 0f ? 1.04f : .96f;
-                        // Faint side veins running out and up from the midrib.
-                        float vein = t * 9f - Mathf.Abs(across) * 11f;
-                        float line = 1f - Mathf.Clamp01(Mathf.Abs(vein - Mathf.Round(vein)) / .09f);
-                        color = Color.Lerp(color, color * 1.18f + new Color(.02f, .03f, 0f),
-                            line * .45f * (1f - toEdge) * Mathf.SmoothStep(.08f, .25f, t));
-                        // A pale midrib and stalk, fading towards the tip.
-                        float rib = 1f - Mathf.Clamp01(Mathf.Abs(across) / (.012f * (1f - t * .7f) + texel));
-                        color = Color.Lerp(color, color * 1.45f + new Color(.06f, .06f, 0f), rib * .8f);
-                        // A little grain so no two texels are quite alike.
-                        float grain = Mathf.Sin(px * 12.9898f + py * 78.233f) * 43758.5453f;
-                        grain -= Mathf.Floor(grain);
-                        color *= .97f + .06f * grain;
-                    }
-                    color.a = inside;
-                    pixels[py * Size + px] = color;
-                }
+                    where[py * Size + px] = ToCard((px + .5f) / Size - .5f, (py + .5f) / Size - .5f);
+
+            // The shaded leaves behind, then the twig, then its own leaves.
+            foreach (Placed leaf in leaves)
+                if (leaf.Back) PaintLeaf(shape, spray, leaf, where, colour, alpha, texel);
+            PaintTwig(spray, where, colour, alpha, texel);
+            foreach (Placed leaf in leaves)
+                if (!leaf.Back) PaintLeaf(shape, spray, leaf, where, colour, alpha, texel);
+
+            // Clear texels take the average green, so smaller copies keep no dark fringe.
+            Color fill = shape.Green * .9f;
+            var pixels = new Color[count];
+            for (int i = 0; i < count; i++)
+            {
+                Color c = alpha[i] > 0f ? colour[i] : fill;
+                c.a = alpha[i];
+                pixels[i] = c;
+            }
             var texture = new Texture2D(Size, Size, TextureFormat.RGBA32, true)
             {
-                name = "Leaf " + species,
+                name = "Leaves " + species,
                 wrapMode = TextureWrapMode.Clamp,
                 filterMode = FilterMode.Trilinear,
                 anisoLevel = 2
             };
-            texture.SetPixels32(pixels);
-            texture.Apply(true);
+            texture.SetPixels(pixels, 0);
+            WriteSmallerCopies(texture, pixels, fill);
+            texture.Apply(false);
             return texture;
+        }
+
+        // The twig, thinning towards the tip.
+        private static void PaintTwig(Spray spray, Vector2[] where, Color[] colour, float[] alpha, float texel)
+        {
+            for (int i = 0; i < where.Length; i++)
+            {
+                Vector2 p = where[i];
+                if (p.y < 0f || p.y > .9f) continue;
+                float thick = Mathf.Lerp(.016f, .008f, p.y / .9f);
+                float off = Mathf.Abs(p.x - TwigX(p.y));
+                float cover = Mathf.Clamp01((thick - off) / texel + .5f) * Mathf.Clamp01((.9f - p.y) / .03f);
+                if (cover <= 0f) continue;
+                float round = 1f - off / thick;
+                Color bark = spray.Twig * Mathf.Lerp(.75f, 1.15f, Mathf.Clamp01(round));
+                colour[i] = Color.Lerp(colour[i], bark, cover);
+                alpha[i] = cover + alpha[i] * (1f - cover);
+            }
+        }
+
+        private static void PaintLeaf(Shape shape, Spray spray, Placed leaf, Vector2[] where, Color[] colour, float[] alpha, float texel)
+        {
+            int count = where.Length;
+            var shadowShift = new Vector2(.018f, -.026f);
+            {
+                Vector2 centre = leaf.Root + leaf.Along * (leaf.Length * .5f);
+                float reach = leaf.Length * .62f + .05f;
+                // A soft shadow on whatever already lies beneath.
+                for (int i = 0; i < count; i++)
+                {
+                    if (alpha[i] <= 0f || (where[i] - centre).sqrMagnitude > reach * reach) continue;
+                    float shade = Cover(shape, leaf, where[i] - shadowShift, texel * 6f, out _, out _, out _);
+                    colour[i] *= 1f - .32f * shade;
+                }
+                for (int i = 0; i < count; i++)
+                {
+                    Vector2 p = where[i];
+                    if ((p - centre).sqrMagnitude > reach * reach) continue;
+                    float cover = Cover(shape, leaf, p, texel, out float u, out float v, out float half);
+                    if (cover <= 0f) continue;
+                    Color c = leaf.Colour;
+                    float edge = v * v;
+                    // Folded along the midrib: one half turned to the light.
+                    c *= v * leaf.Light > 0f ? 1.07f : .88f;
+                    // Deeper at the rim and at the stalk, fullest towards the tip.
+                    c *= Mathf.Lerp(1.06f, .8f, edge) * Mathf.Lerp(.82f, 1.04f, Mathf.SmoothStep(0f, .45f, u));
+                    // A soft sheen across the lit half; strongest on glossy citrus.
+                    float band = (v * leaf.Light - .35f) / .32f;
+                    float sheen = spray.Gloss * (leaf.Back ? .07f : .2f) * Mathf.Exp(-band * band) * Mathf.Sin(Mathf.PI * Mathf.Clamp01(u));
+                    c += new Color(.85f, .95f, .75f) * sheen;
+                    // Faint side veins running out and up from the midrib.
+                    float vein = u * 8f - Mathf.Abs(v) * 2.2f;
+                    float line = 1f - Mathf.Clamp01(Mathf.Abs(vein - Mathf.Round(vein)) / .1f);
+                    c = Color.Lerp(c, c * 1.15f, line * .35f * (1f - edge) * Mathf.SmoothStep(.1f, .3f, u));
+                    // A pale midrib and stalk, fading towards the tip.
+                    float rib = 1f - Mathf.Clamp01(Mathf.Abs(v * half) / (.006f * (1f - u * .6f) + texel * .5f));
+                    c = Color.Lerp(c, c * 1.4f + new Color(.05f, .05f, 0f), rib * .7f);
+                    // A little grain so no two texels are quite alike.
+                    float grain = Mathf.Sin(i * 12.9898f) * 43758.5453f;
+                    grain -= Mathf.Floor(grain);
+                    c *= .96f + .08f * grain;
+                    colour[i] = Color.Lerp(colour[i], c, cover);
+                    alpha[i] = cover + alpha[i] * (1f - cover);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Builds the mipmaps by hand: plain averaging would thin the small
+        /// leaves away in the distance (their edges fall under the cutoff), so
+        /// each smaller copy keeps as much solid leaf as the full one.
+        /// </summary>
+        private static void WriteSmallerCopies(Texture2D texture, Color[] full, Color fill)
+        {
+            float target = Solid(full, 1f);
+            Color[] previous = full;
+            int size = Size;
+            for (int level = 1; level < texture.mipmapCount; level++)
+            {
+                int half = Mathf.Max(1, size / 2);
+                var next = new Color[half * half];
+                for (int y = 0; y < half; y++)
+                    for (int x = 0; x < half; x++)
+                    {
+                        Color sum = Color.clear;
+                        float a = 0f;
+                        for (int dy = 0; dy < 2; dy++)
+                            for (int dx = 0; dx < 2; dx++)
+                            {
+                                Color c = previous[Mathf.Min(size - 1, y * 2 + dy) * size + Mathf.Min(size - 1, x * 2 + dx)];
+                                sum += c * c.a;
+                                a += c.a;
+                            }
+                        Color mixed = a > 0f ? sum / a : fill;
+                        mixed.a = a / 4f;
+                        next[y * half + x] = mixed;
+                    }
+                // Find the alpha scale that keeps the same share above the cutoff.
+                float low = 1f, high = 4f;
+                for (int step = 0; step < 12; step++)
+                {
+                    float mid = (low + high) * .5f;
+                    if (Solid(next, mid) < target) low = mid; else high = mid;
+                }
+                var scaled = new Color[next.Length];
+                for (int i = 0; i < next.Length; i++)
+                {
+                    Color c = next[i];
+                    c.a = Mathf.Min(1f, c.a * high);
+                    scaled[i] = c;
+                }
+                texture.SetPixels(scaled, level);
+                previous = next;
+                size = half;
+            }
+        }
+
+        private static float Solid(Color[] pixels, float scale)
+        {
+            int solid = 0;
+            foreach (Color c in pixels)
+                if (c.a * scale > Cutoff) solid++;
+            return solid / (float)pixels.Length;
         }
     }
 }
