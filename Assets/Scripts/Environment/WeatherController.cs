@@ -292,9 +292,13 @@ namespace FruitTree
         /// <summary>How much rain is falling now, 0 to 1 (fireflies and crickets shelter from it).</summary>
         public float RainAmount { get; private set; }
 
+        /// <summary>The weather as it looks on screen now, blended between kinds.</summary>
+        public WeatherLook Shown { get; private set; } = WeatherLook.For(WeatherKind.Clear);
+
         private void ApplyLook(WeatherLook look, float flash)
         {
             RainAmount = look.Rain;
+            Shown = look;
             if (environment != null)
                 environment.SetWeatherLook(look.Tint, look.SunScale, look.FogScale, flash, look.Veil);
             if (rainMaterial != null) rainMaterial.SetFloat("_Intensity", look.Rain);

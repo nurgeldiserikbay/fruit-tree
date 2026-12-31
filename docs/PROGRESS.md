@@ -1,5 +1,16 @@
 # Fruit Tree development state
 
+## Film light: soft glow and a natural colour grade (2026-12-31)
+
+- [x] The user asked for AAA graphics, scenes like Rivendell in the films. Step one of four, chosen by them: cinematic light (later: an own valley theme, materials, maybe URP). A last pass over the finished 3D picture, before the menus, so the UI is untouched (`CinematicLight` on the main camera, `Cinematic.shader`, kept in the build by `Resources/CinematicMaterial`):
+  - **Glow:** bright sky and a low sun spread soft light over the leaves at their edges, like a soft-focus filter on a film camera. It is added in linear light with a screen blend, so nothing burns past white. It is built from a quarter-size copy of only the bright light (soft threshold), halved three more times and mixed back up (dual filter). One bright pixel between leaves makes no halo and cannot flicker. No sparkles: the calm, natural-light rule holds.
+  - **Grade:** neon greens calm down a little, and a gentle S-curve gives depth without clipping. Shade is tinted slightly cool and light slightly warm; the tints change colour only, never brightness. Under one step of 8-bit dither keeps the sky gradients from banding.
+  - **Follows the hour and the weather** (`FilmLook.For`, from `DayCycle.Current` and the blended `WeatherController.Shown`): near neutral by day; warmer, with more glow and depth and violet shade, at the golden hour and sunrise; cool and quiet at night; greyer and flatter in rain; a wider glow in mist. Bounded, so it never turns blinding, neon or grey.
+  - **Phones** (`CinematicLight.Choose`): glow and grade with GRAPHICS: HIGH and at least 6 GB of memory (Redmi Note 13 Pro). The grade alone, one cheap pass, with less memory (Galaxy A51, 4 GB). On LOW the component switches itself off, so the camera skips the extra copy and it costs nothing. The glow levels use a float format where the phone has one; there are no per-frame allocations.
+  - Not done, on purpose: HDR (memory bandwidth on phones), depth of field (needs a depth pass), linear colour space (every colour would need retuning).
+- [x] **Verified:** EditMode, 7 new tests. Levels per phone; LOW is off; the grade stays natural at every hour in every weather; the golden hour is warm, night cool, rain grey, and mist spreads the glow; the shader ships with its five passes. On the GPU: black, mid grey and white keep their values and neon green calms; glow spreads past a bright edge, the far corner stays dark, and a single bright pixel makes no halo. Editor shots of 13 scenes, each off, grade only and full: noon, dawn, 19:00, 20:30, night, mist, rain, mountains at dawn, the evening garden, the Japanese garden and the lake. A first pass darkened the crown too much, so the curve was softened and the tints keep brightness.
+- [ ] On the phones: the look, and that turning stays smooth (A51 grade only, Redmi full).
+
 ## Realistic far land for every theme (2026-12-31)
 
 - [x] The user found the drawn horizon silhouettes poor and made eight realistic strips of distant land in ChatGPT, from the orchard concept, with a transparent sky. The scenes: orchard country, park woods, an old town, snowy peaks, cedar hills with blossom, karst towers, a lake shore, a Tuscan cypress garden. The originals are kept outside the build in `Art/References`.
