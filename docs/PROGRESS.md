@@ -1,5 +1,36 @@
 # Fruit Tree development state
 
+## Realistic sparrows (2027-01-01)
+
+- [x] The user asked for the sparrows to be realistic too, and to try the build on the Samsung. The three sparrows hopping on the grass were brown low-poly blobs: an eight-sided body, a six-sided head, one triangle for the bill and one for the tail, with no eyes, wings or legs.
+  - **New mesh** (`Wildlife.BuildSparrow(hen)`, about 440 vertices): a house sparrow about 16 cm long, standing on its feet at the origin.
+    - **Body and head:** an egg of a body tilted breast-up and a round head.
+    - **Bill and eyes:** a stout cone of a bill, black on the cock and horn on the hen; dark round eyes.
+    - **Wings and tail:** folded wings lying over the flanks with their tips crossing over the rump; a ridged tail, slightly notched.
+    - **Legs:** thin pink-brown legs, each with three toes forward and one back.
+    - **Normals:** every surface takes its normals from its own shape, so the body shades round, with no seams.
+  - **Painted plumage** (`SparrowPainter`, `SparrowTextureBuilder`, `Resources/Wildlife/Sparrow.png`, 512×256): the cock on the left half, the hen on the right.
+    - **The cock:** a grey crown down to the eye, a chestnut band from the eye round the nape, a black bill-to-eye stripe, a small white spot behind the eye, white cheeks and a broad black bib.
+    - **The hen:** a buff stripe over a brown eye-stripe and plain grey-buff underparts.
+    - **Back:** the mantle is rows of black-centred feathers with brown sides and buff fringes.
+    - **Wings:** dark feathers with rufous and buff edges, chestnut shoulders and a short white bar.
+    
+    It is painted once in the editor (menu FruitTree > Wildlife > Paint Sparrow Plumage) and costs nothing at run time.
+  - **Shared drawing tools** (`PaintKit`): the canvas and noise tools moved out of the flower painter so both painters use them. The flower atlas came out byte-identical after the move.
+  - **Soft feather light** (`Wildlife` shader `_Soft`, sparrows only):
+    - the sun wraps softly round the body, the sky lights the back and the belly sits in soft shade, close to the meadow's light;
+    - the outline scatters a little light;
+    - the eye and the bill each catch one small glint (gloss in vertex alpha; sparrows never flap).
+    
+    The flying birds, butterflies, hedgehog and garden props keep their old light, with a white texture.
+  - **A pair and a lone cock:** two cocks and one hen. Hops are lower (5 cm, was 9). Between hops each sparrow keeps turning in quick little jerks, as real ones glance round.
+- [x] **Verified:**
+  - EditMode 264/264. A new test checks the plumage ships at 512×256, that the cock and the hen read their own halves, that the normals have unit length, and that the size and the feet are right. Its first run caught every body normal coming out zero: at sparrow size the raw slopes fell below what Unity will normalise, which left the bird flat-lit. Fixed by taking slopes per unit of u and v.
+  - PlayMode 16/16.
+  - Editor close-ups of the cock and the hen at noon, 18:24 and in the park under cloud, a low view of all three, and a fair "before" shot of the old mesh through the same lens. First passes looked like a quail (head too small, body too flat) with a sticker-like wing bar and a thin bib; fixed.
+  - APK built (40.1 MB).
+- [ ] On the Samsung A51: install `Builds/FruitTree-sparrows.apk` (it was not connected when the build finished) and look at the sparrows up close.
+
 ## Realistic meadow flowers (2027-01-01)
 
 - [x] The user asked for the meadow flowers to be realistic too, for a "wow" look. The old flowers were flat, untextured kites of one colour each (pink pinwheels, yellow stars), which looked drawn next to the real lawn and leaves.
@@ -29,7 +60,7 @@
   - First passes: some atlas flowers needed redrawing (the clover looked like a sea urchin, the cornflower too spiky); life-size flowers were too small and sparse from the orbit, so they got bigger heads and denser drifts; the drifts left the camera's side bare until they were spread round the tree.
   - APK built.
 - [ ] On the phones: the flowers up close and from the game view, and that turning stays smooth with 1600 flowers on HIGH.
-- [ ] Next, if wanted: the low-poly sparrows hopping on the grass still look like a game up close.
+- [x] Next, if wanted: the low-poly sparrows hopping on the grass still look like a game up close. Done in "Realistic sparrows" above.
 
 ## Tree and grass match the realistic landscape (2026-12-31)
 

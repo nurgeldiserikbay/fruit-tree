@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using static FruitTree.Editor.PaintKit;
 
 namespace FruitTree.Editor
 {
@@ -13,7 +14,7 @@ namespace FruitTree.Editor
     /// Then a harebell's skin (unrolled, five pointed lobes at the lip), a
     /// lance leaf, a clover leaf with its pale chevron, four buds and a stem
     /// strip. Pure C# with no Unity types, so the same painter can be run and
-    /// looked at outside the editor; <see cref="FlowerAtlasBuilder"/> saves it.
+    /// looked at outside the editor (tools in <see cref="PaintKit"/>); <see cref="FlowerAtlasBuilder"/> saves it.
     /// Rows are stored bottom first, as Unity's SetPixels expects.
     /// </summary>
     public static class FlowerAtlasPainter
@@ -27,7 +28,7 @@ namespace FruitTree.Editor
             var atlas = new float[Width * Height * 4];
             for (int cell = 0; cell < Columns * Rows; cell++)
             {
-                var layer = new Layer(Cell);
+                var layer = new Canvas(Cell, Cell);
                 var random = new Random(9300 + cell * 131);
                 switch (cell)
                 {
@@ -66,7 +67,7 @@ namespace FruitTree.Editor
             public float Angle, Length, Width, Curve, Bright, Depth;
         }
 
-        private static void Daisy(Layer layer, Random random)
+        private static void Daisy(Canvas layer, Random random)
         {
             const float disc = .215f, start = .14f;
             int count = 27;
@@ -150,7 +151,7 @@ namespace FruitTree.Editor
             }
         }
 
-        private static void Buttercup(Layer layer, Random random)
+        private static void Buttercup(Canvas layer, Random random)
         {
             float turn = Range(random, 0f, Tau);
             for (int k = 0; k < 5; k++)
@@ -202,7 +203,7 @@ namespace FruitTree.Editor
             });
         }
 
-        private static void Poppy(Layer layer, Random random)
+        private static void Poppy(Canvas layer, Random random)
         {
             float turn = Range(random, 0f, Tau);
             for (int k = 0; k < 4; k++)
@@ -267,7 +268,7 @@ namespace FruitTree.Editor
             });
         }
 
-        private static void Cornflower(Layer layer, Random random)
+        private static void Cornflower(Canvas layer, Random random)
         {
             for (int ring = 0; ring < 2; ring++)
             {
@@ -314,7 +315,7 @@ namespace FruitTree.Editor
             }
         }
 
-        private static void Clover(Layer layer, Random random)
+        private static void Clover(Canvas layer, Random random)
         {
             // A dark heart so the gaps between florets read as depth, not holes.
             layer.Fill(-.66f, -.66f, .66f, .66f, (x, y) => x * x + y * y < .62f * .62f,
@@ -355,7 +356,7 @@ namespace FruitTree.Editor
             }
         }
 
-        private static void Campion(Layer layer, Random random)
+        private static void Campion(Canvas layer, Random random)
         {
             float turn = Range(random, 0f, Tau);
             for (int k = 0; k < 5; k++)
@@ -393,7 +394,7 @@ namespace FruitTree.Editor
                 (x, y) => Rgb.Lerp(new Rgb(.3f, .08f, .18f), new Rgb(.62f, .24f, .4f), (float)Math.Sqrt(x * x + y * y) / .05f));
         }
 
-        private static void WildCarrot(Layer layer, Random random)
+        private static void WildCarrot(Canvas layer, Random random)
         {
             var umbels = new List<(float x, float y, float r)> { (0f, 0f, .12f) };
             float turn = Range(random, 0f, Tau);
@@ -451,7 +452,7 @@ namespace FruitTree.Editor
         // ------------------------------------------------------------- the rest
 
         /// <summary>A harebell's skin unrolled: x goes round the bell, y from the stalk (bottom) to the lip.</summary>
-        private static void Bell(Layer layer)
+        private static void Bell(Canvas layer)
         {
             layer.Fill(-1f, -1f, 1f, 1f, (x, y) =>
             {
@@ -469,7 +470,7 @@ namespace FruitTree.Editor
         }
 
         /// <summary>A lance leaf standing up the cell: stalk at the bottom, tip at the top.</summary>
-        private static void Leaf(Layer layer)
+        private static void Leaf(Canvas layer)
         {
             Func<float, float> mid = t => .05f * (float)Math.Sin(t * Math.PI);
             Func<float, float> half = t =>
@@ -496,7 +497,7 @@ namespace FruitTree.Editor
         }
 
         /// <summary>A clover leaf from above: three leaflets, each with a pale chevron.</summary>
-        private static void Trefoil(Layer layer)
+        private static void Trefoil(Canvas layer)
         {
             for (int k = 0; k < 3; k++)
             {
@@ -522,7 +523,7 @@ namespace FruitTree.Editor
         }
 
         /// <summary>Four buds in quarter cells: daisy, nodding poppy, cornflower, campion.</summary>
-        private static void Buds(Layer layer, Random random)
+        private static void Buds(Canvas layer, Random random)
         {
             // Daisy: a round green bud of overlapping bracts on a short stalk.
             layer.View(64f, 192f, 64f);
@@ -588,14 +589,14 @@ namespace FruitTree.Editor
             layer.View(128f, 128f, 128f);
         }
 
-        private static void StalkUp(Layer layer, float from, float to)
+        private static void StalkUp(Canvas layer, float from, float to)
         {
             layer.Fill(-.08f, from, .08f, to + .05f, (x, y) => y > from && y < to + .05f && Math.Abs(x) < .055f,
                 (x, y) => new Rgb(.34f, .48f, .22f) * Lerp(.8f, 1.05f, 1f - Math.Abs(x) / .055f));
         }
 
         /// <summary>A pale, fibrous strip for stems and leaf blades: lighter down the middle, like a round stem.</summary>
-        private static void Stem(Layer layer)
+        private static void Stem(Canvas layer)
         {
             layer.Fill(-.84f, -.84f, .84f, .84f, (x, y) => Math.Abs(x) < .84f && Math.Abs(y) < .84f, (x, y) =>
             {
@@ -603,186 +604,5 @@ namespace FruitTree.Editor
                 return new Rgb(1f, 1f, 1f) * ((.72f + .28f * round) * (.95f + .05f * Noise(x * 60f, y * 3f, 61)));
             });
         }
-
-        // ----------------------------------------------------------------- tools
-
-        private const float Tau = (float)(Math.PI * 2.0);
-
-        private struct Rgb
-        {
-            public float R, G, B;
-            public Rgb(float r, float g, float b) { R = r; G = g; B = b; }
-            public static Rgb operator *(Rgb c, float k) => new Rgb(c.R * k, c.G * k, c.B * k);
-            public static Rgb operator +(Rgb a, Rgb b) => new Rgb(a.R + b.R, a.G + b.G, a.B + b.B);
-            public static Rgb Lerp(Rgb a, Rgb b, float t)
-            {
-                t = Clamp01(t);
-                return new Rgb(a.R + (b.R - a.R) * t, a.G + (b.G - a.G) * t, a.B + (b.B - a.B) * t);
-            }
-        }
-
-        /// <summary>One cell, straight alpha, drawn in local units round a centre (the whole cell is -1..1).</summary>
-        private sealed class Layer
-        {
-            public readonly float[] R, G, B, A;
-            private readonly int size;
-            private float cx, cy, scale;
-
-            public Layer(int size)
-            {
-                this.size = size;
-                R = new float[size * size]; G = new float[size * size]; B = new float[size * size]; A = new float[size * size];
-                View(size * .5f, size * .5f, size * .5f);
-            }
-
-            /// <summary>Draw into part of the cell: centre and half size in pixels.</summary>
-            public void View(float centreX, float centreY, float halfSize)
-            {
-                cx = centreX; cy = centreY; scale = halfSize;
-            }
-
-            private void Pixels(float minX, float minY, float maxX, float maxY, out int x0, out int y0, out int x1, out int y1)
-            {
-                x0 = Math.Max((int)Math.Floor(cx - scale), (int)Math.Floor(cx + minX * scale) - 1);
-                y0 = Math.Max((int)Math.Floor(cy - scale), (int)Math.Floor(cy + minY * scale) - 1);
-                x1 = Math.Min((int)Math.Ceiling(cx + scale) - 1, (int)Math.Ceiling(cx + maxX * scale) + 1);
-                y1 = Math.Min((int)Math.Ceiling(cy + scale) - 1, (int)Math.Ceiling(cy + maxY * scale) + 1);
-                x0 = Math.Max(0, x0); y0 = Math.Max(0, y0); x1 = Math.Min(size - 1, x1); y1 = Math.Min(size - 1, y1);
-            }
-
-            /// <summary>Covers a shape, 3x3 samples a pixel for clean edges, coloured at the pixel's centre.</summary>
-            public void Fill(float minX, float minY, float maxX, float maxY, Func<float, float, bool> inside, Func<float, float, Rgb> colour)
-            {
-                Pixels(minX, minY, maxX, maxY, out int x0, out int y0, out int x1, out int y1);
-                for (int py = y0; py <= y1; py++)
-                    for (int px = x0; px <= x1; px++)
-                    {
-                        int hits = 0;
-                        for (int sy = 0; sy < 3; sy++)
-                            for (int sx = 0; sx < 3; sx++)
-                                if (inside((px + (sx + .5f) / 3f - cx) / scale, (py + (sy + .5f) / 3f - cy) / scale)) hits++;
-                        if (hits == 0) continue;
-                        Rgb c = colour((px + .5f - cx) / scale, (py + .5f - cy) / scale);
-                        Over(py * size + px, c, hits / 9f);
-                    }
-            }
-
-            /// <summary>Darkens what is already painted, e.g. a shadow cast by the next layer.</summary>
-            public void Shade(float minX, float minY, float maxX, float maxY, Func<float, float, float> factor)
-            {
-                Pixels(minX, minY, maxX, maxY, out int x0, out int y0, out int x1, out int y1);
-                for (int py = y0; py <= y1; py++)
-                    for (int px = x0; px <= x1; px++)
-                    {
-                        int i = py * size + px;
-                        if (A[i] <= 0f) continue;
-                        float k = factor((px + .5f - cx) / scale, (py + .5f - cy) / scale);
-                        R[i] *= k; G[i] *= k; B[i] *= k;
-                    }
-            }
-
-            private void Over(int i, Rgb c, float coverage)
-            {
-                float under = A[i] * (1f - coverage), alpha = coverage + under;
-                if (alpha <= 0f) return;
-                R[i] = (c.R * coverage + R[i] * under) / alpha;
-                G[i] = (c.G * coverage + G[i] * under) / alpha;
-                B[i] = (c.B * coverage + B[i] * under) / alpha;
-                A[i] = alpha;
-            }
-
-            /// <summary>
-            /// Gives clear pixels the colour of the nearest painted ones, so smaller
-            /// mipmaps fade to petal colour, never to a dark halo.
-            /// </summary>
-            public void Dilate()
-            {
-                var known = new bool[size * size];
-                double sr = 0, sg = 0, sb = 0; int painted = 0;
-                for (int i = 0; i < known.Length; i++)
-                    if (A[i] > 0f) { known[i] = true; sr += R[i]; sg += G[i]; sb += B[i]; painted++; }
-                if (painted == 0) return;
-                var next = new List<int>();
-                for (int pass = 0; pass < 24; pass++)
-                {
-                    next.Clear();
-                    for (int y = 0; y < size; y++)
-                        for (int x = 0; x < size; x++)
-                        {
-                            int i = y * size + x;
-                            if (known[i]) continue;
-                            float r = 0, g = 0, b = 0; int n = 0;
-                            for (int dy = -1; dy <= 1; dy++)
-                                for (int dx = -1; dx <= 1; dx++)
-                                {
-                                    int nx = x + dx, ny = y + dy;
-                                    if (nx < 0 || ny < 0 || nx >= size || ny >= size) continue;
-                                    int j = ny * size + nx;
-                                    if (!known[j]) continue;
-                                    r += R[j]; g += G[j]; b += B[j]; n++;
-                                }
-                            if (n == 0) continue;
-                            R[i] = r / n; G[i] = g / n; B[i] = b / n;
-                            next.Add(i);
-                        }
-                    if (next.Count == 0) break;
-                    foreach (int i in next) known[i] = true;
-                }
-                for (int i = 0; i < known.Length; i++)
-                    if (!known[i]) { R[i] = (float)(sr / painted); G[i] = (float)(sg / painted); B[i] = (float)(sb / painted); }
-            }
-        }
-
-        private static void Frame(float x, float y, float angle, out float along, out float across)
-        {
-            float c = (float)Math.Cos(angle), s = (float)Math.Sin(angle);
-            along = x * c + y * s;
-            across = -x * s + y * c;
-        }
-
-        /// <summary>A box round a petal lying along <paramref name="angle"/> from <paramref name="from"/> to <paramref name="to"/>.</summary>
-        private static void Box(float angle, float from, float to, float width, out float x0, out float y0, out float x1, out float y1)
-        {
-            float c = (float)Math.Cos(angle), s = (float)Math.Sin(angle);
-            float ax = c * from, ay = s * from, bx = c * to, by = s * to;
-            x0 = Math.Min(ax, bx) - width; x1 = Math.Max(ax, bx) + width;
-            y0 = Math.Min(ay, by) - width; y1 = Math.Max(ay, by) + width;
-        }
-
-        private static float Range(Random random, float low, float high) => low + (float)random.NextDouble() * (high - low);
-        private static float Clamp01(float v) => v < 0f ? 0f : v > 1f ? 1f : v;
-        private static float Lerp(float a, float b, float t) => a + (b - a) * Clamp01(t);
-        private static float Sq(float v) => v * v;
-        private static float Frac(float v) => v - (float)Math.Floor(v);
-
-        private static float SmoothStep(float edge0, float edge1, float x)
-        {
-            float t = Clamp01((x - edge0) / (edge1 - edge0));
-            return t * t * (3f - 2f * t);
-        }
-
-        private static float Hash(int x, int y, int seed)
-        {
-            unchecked
-            {
-                uint h = (uint)(x * 374761393 + y * 668265263 + seed * 1442695041);
-                h = (h ^ (h >> 13)) * 1274126177u;
-                h ^= h >> 16;
-                return (h & 0xFFFFFF) / 16777215f;
-            }
-        }
-
-        /// <summary>Smooth value noise, 0..1.</summary>
-        private static float Noise(float x, float y, int seed)
-        {
-            int xi = (int)Math.Floor(x), yi = (int)Math.Floor(y);
-            float fx = x - xi, fy = y - yi;
-            fx = fx * fx * (3f - 2f * fx); fy = fy * fy * (3f - 2f * fy);
-            float a = Hash(xi, yi, seed), b = Hash(xi + 1, yi, seed), c = Hash(xi, yi + 1, seed), d = Hash(xi + 1, yi + 1, seed);
-            return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
-        }
-
-        private static float Fbm(float x, float y, int seed) =>
-            Noise(x, y, seed) * .55f + Noise(x * 2.1f, y * 2.1f, seed + 1) * .3f + Noise(x * 4.3f, y * 4.3f, seed + 2) * .15f;
     }
 }

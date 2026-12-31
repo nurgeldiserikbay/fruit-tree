@@ -28,6 +28,7 @@ namespace FruitTree
         private readonly float[] butterflyRetarget = new float[ButterflyCount];
 
         private readonly float[] sparrowTimers = new float[SparrowCount];
+        private readonly float[] lookTimers = new float[SparrowCount];
         private readonly float[] hopTimes = new float[SparrowCount];
         private readonly float[] sparrowHeadings = new float[SparrowCount];
         private readonly Vector3[] hopFrom = new Vector3[SparrowCount];
@@ -54,8 +55,14 @@ namespace FruitTree
                 return;
             }
             var material = Track(new Material(source) { name = "Runtime Wildlife" });
+            // Sparrows wear their painted plumage under a soft feather light.
+            var sparrowMaterial = Track(new Material(source) { name = "Runtime Sparrow" });
+            var plumage = Resources.Load<Texture2D>(SparrowTexture);
+            if (plumage != null) sparrowMaterial.SetTexture("_MainTex", plumage);
+            else Debug.LogWarning("Sparrow plumage texture is missing: " + SparrowTexture);
+            sparrowMaterial.SetFloat("_Soft", 1f);
             Mesh birdMesh = Track(BuildFlyingBird());
-            Mesh sparrowMesh = Track(BuildSparrow());
+            Mesh cockMesh = Track(BuildSparrow(false)), henMesh = Track(BuildSparrow(true));
             birds = new Transform[FlockSize];
             for (int i = 0; i < FlockSize; i++) birds[i] = Spawn("Bird", birdMesh, material);
             Color[] wingColors =
@@ -69,12 +76,14 @@ namespace FruitTree
             sparrows = new Transform[SparrowCount];
             for (int i = 0; i < SparrowCount; i++)
             {
-                sparrows[i] = Spawn("Sparrow", sparrowMesh, material);
+                // A pair and a lone cock: the hen is the plainer one.
+                sparrows[i] = Spawn("Sparrow", i == 1 ? henMesh : cockMesh, sparrowMaterial);
                 float angle = Between(0f, Mathf.PI * 2f);
                 float radius = Between(2.7f, 3.7f);
                 PlaceSparrow(i, new Vector3(Mathf.Cos(angle) * radius, 0f, Mathf.Sin(angle) * radius),
                     Between(0f, 360f));
                 sparrowTimers[i] = Between(.5f, 2.5f);
+                lookTimers[i] = Between(.3f, 1f);
                 hopTimes[i] = -1f;
             }
             for (int i = 0; i < ButterflyCount; i++)
@@ -248,7 +257,7 @@ namespace FruitTree
                     hopTimes[i] += delta;
                     float f = Mathf.Clamp01(hopTimes[i] / .22f);
                     sparrow.position = Vector3.Lerp(hopFrom[i], hopTo[i], f) +
-                        Vector3.up * (Mathf.Sin(Mathf.PI * f) * .09f);
+                        Vector3.up * (Mathf.Sin(Mathf.PI * f) * .05f);
                     if (f >= 1f)
                     {
                         hopTimes[i] = -1f;
@@ -257,6 +266,13 @@ namespace FruitTree
                     continue;
                 }
                 sparrowTimers[i] -= delta;
+                // Between hops a sparrow keeps glancing round in quick little turns.
+                lookTimers[i] -= delta;
+                if (lookTimers[i] <= 0f)
+                {
+                    sparrowHeadings[i] += Between(-35f, 35f);
+                    lookTimers[i] = Between(.35f, 1.2f);
+                }
                 // Short pecks at the ground between hops.
                 float peck = Mathf.Repeat(sparrowTimers[i], 1.4f) < .2f ? 38f : 0f;
                 sparrow.rotation = Quaternion.Euler(peck, sparrowHeadings[i], 0f);
@@ -334,6 +350,9 @@ namespace FruitTree
             public readonly List<Color> Colors = new List<Color>();
             public readonly List<Vector2> Flap = new List<Vector2>();
             public readonly List<int> Triangles = new List<int>();
+            // Painted animals give every vertex its own normal and texture spot.
+            public readonly List<Vector3> Normals = new List<Vector3>();
+            public readonly List<Vector2> Uvs = new List<Vector2>();
             private readonly Vector2 flap;
 
             public Builder(float beatsPerSecond, float tipTravel)
@@ -350,6 +369,14 @@ namespace FruitTree
                 return Vertices.Count - 1;
             }
 
+            /// <summary>A painted vertex; on an animal that never flaps, alpha is gloss.</summary>
+            public int Add(Vector3 position, Vector3 normal, Vector2 uv, Color color, float gloss)
+            {
+                Normals.Add(normal.normalized);
+                Uvs.Add(uv);
+                return Add(position, color, gloss);
+            }
+
             public void Tri(int a, int b, int c)
             {
                 Triangles.Add(a);
@@ -364,7 +391,9 @@ namespace FruitTree
                 mesh.SetColors(Colors);
                 mesh.SetUVs(1, Flap);
                 mesh.SetTriangles(Triangles, 0);
-                mesh.RecalculateNormals();
+                if (Uvs.Count == Vertices.Count) mesh.SetUVs(0, Uvs);
+                if (Normals.Count == Vertices.Count) mesh.SetNormals(Normals);
+                else mesh.RecalculateNormals();
                 mesh.RecalculateBounds();
                 return mesh;
             }
@@ -423,26 +452,272 @@ namespace FruitTree
             return b.Build("Butterfly");
         }
 
-        public static Mesh BuildSparrow()
+        // ---- The house sparrow, painted from the plumage texture.
+
+        /// <summary>The plumage (cock on the left half, hen on the right), in Resources.</summary>
+        public const string SparrowTexture = "Wildlife/Sparrow";
+
+        // Where each part lies in one 256 px half of the 512x256 plumage; the
+        // editor's SparrowPainter paints the same rectangles.
+        private static readonly RectInt PlumageBody = new RectInt(0, 128, 256, 128);
+        private static readonly RectInt PlumageHead = new RectInt(0, 64, 256, 64);
+        private static readonly RectInt PlumageWing = new RectInt(0, 0, 176, 64);
+        private static readonly RectInt PlumageWhite = new RectInt(176, 0, 16, 64);
+        private static readonly RectInt PlumageTail = new RectInt(192, 0, 64, 64);
+
+        private static Vector2 Plumage(RectInt part, bool hen, float u, float v)
+        {
+            // Kept a pixel and a half inside the part, so its neighbours never bleed in.
+            const float inset = 1.5f;
+            float x = (hen ? 256f : 0f) + part.x + inset + Mathf.Clamp01(u) * (part.width - 2f * inset);
+            float y = part.y + inset + Mathf.Clamp01(v) * (part.height - 2f * inset);
+            return new Vector2(x / 512f, y / 256f);
+        }
+
+        private static float Smooth(float from, float to, float x)
+        {
+            float t = Mathf.Clamp01((x - from) / (to - from));
+            return t * t * (3f - 2f * t);
+        }
+
+        /// <summary>
+        /// A house sparrow about 16 cm long, standing on its feet at the origin and
+        /// facing +z: an egg of a body tilted breast-up, a round head with a stout
+        /// conical bill and dark eyes, folded wings over the flanks, a notched tail
+        /// and thin pink-brown legs. The plumage texture gives the cock his grey
+        /// crown, chestnut nape and black bib, the hen her plain buff and brown.
+        /// </summary>
+        public static Mesh BuildSparrow(bool hen = false)
         {
             var b = new Builder(0f, 0f);
-            Color back = new Color(.42f, .30f, .19f), belly = new Color(.72f, .66f, .56f);
-            Color head = new Color(.45f, .38f, .32f), beak = new Color(.15f, .12f, .1f);
-            // Body: a lathe along z, darker on the back and pale underneath.
-            float[,] body = { { .075f, 0f }, { .06f, .022f }, { .03f, .034f }, { -.01f, .036f },
-                { -.04f, .03f }, { -.06f, .016f }, { -.07f, 0f } };
-            Lathe(b, new Vector3(0f, .045f, 0f), body, 8, back, belly);
-            float[,] skull = { { .022f, 0f }, { .012f, .019f }, { -.008f, .02f }, { -.02f, 0f } };
-            Lathe(b, new Vector3(0f, .072f, .06f), skull, 6, head, head);
-            int beakTop = b.Add(new Vector3(0f, .075f, .1f), beak, 0f);
-            int beakLeft = b.Add(new Vector3(-.006f, .07f, .08f), beak, 0f);
-            int beakRight = b.Add(new Vector3(.006f, .07f, .08f), beak, 0f);
-            b.Tri(beakTop, beakLeft, beakRight);
-            int tailRoot = b.Add(new Vector3(0f, .05f, -.055f), back, 0f);
-            int tailLeft = b.Add(new Vector3(-.014f, .062f, -.115f), back, 0f);
-            int tailRight = b.Add(new Vector3(.014f, .062f, -.115f), back, 0f);
-            b.Tri(tailRoot, tailLeft, tailRight);
-            return b.Build("Sparrow");
+            Color white = Color.white;
+
+            // Body: u round it from the belly (0) over the right side to the back
+            // (.5) and back, v from the tail (0) to the breast (1).
+            var centre = new Vector3(0f, .053f, -.006f);
+            float tilt = 20f * Mathf.Deg2Rad;
+            var axis = new Vector3(0f, Mathf.Sin(tilt), Mathf.Cos(tilt));
+            var up = new Vector3(0f, Mathf.Cos(tilt), -Mathf.Sin(tilt));
+            const float halfLength = .055f, girth = .033f, width = .9f;
+            System.Func<float, float> radius = s =>
+            {
+                float k = 1f - s * s;
+                return k <= 0f ? 0f : girth * Mathf.Sqrt(k) * (1f + .14f * s);
+            };
+            System.Func<float, float, Vector3> body = (u, v) =>
+            {
+                float s = v * 2f - 1f, a = u * Mathf.PI * 2f;
+                // A fuller belly than back.
+                float r = radius(s) * (1f + .08f * Mathf.Max(0f, Mathf.Cos(a)));
+                return centre + axis * (s * halfLength) + Vector3.right * (Mathf.Sin(a) * r * width) -
+                    up * (Mathf.Cos(a) * r);
+            };
+            Surface(b, 16, 8, body, (u, v) => body(u, v) - centre, PlumageBody, hen,
+                n => Grey(Mathf.Lerp(.84f, 1f, Smooth(-.9f, .15f, n.y))));
+
+            // Head: an egg round the z axis, u as on the body, v from the nape to the bill.
+            var headCentre = new Vector3(0f, .092f, .044f);
+            var headSize = new Vector3(.018f, .0195f, .0225f);
+            System.Func<float, float, Vector3> head = (u, v) =>
+            {
+                float polar = v * Mathf.PI, a = u * Mathf.PI * 2f, ring = Mathf.Sin(polar);
+                return headCentre + new Vector3(Mathf.Sin(a) * ring * headSize.x,
+                    -Mathf.Cos(a) * ring * headSize.y, -Mathf.Cos(polar) * headSize.z);
+            };
+            Surface(b, 14, 7, head, (u, v) => head(u, v) - headCentre, PlumageHead, hen,
+                n => Grey(Mathf.Lerp(.9f, 1f, Smooth(-.9f, 0f, n.y))));
+
+            // Eyes a little above the middle of each side, two thirds of the way to the bill.
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float u = side > 0 ? .25f + 14f / 360f : .75f - 14f / 360f;
+                Vector3 spot = head(u, .66f);
+                Vector3 normal = Vector3.Scale(spot - headCentre, new Vector3(1f / (headSize.x * headSize.x),
+                    1f / (headSize.y * headSize.y), 1f / (headSize.z * headSize.z))).normalized;
+                Bead(b, spot + normal * .0008f, normal, .0028f, new Color(.035f, .03f, .03f), 1f,
+                    Plumage(PlumageWhite, hen, .5f, .5f));
+            }
+
+            // Bill: a short stout cone, black on the cock, horn on the hen.
+            Color bill = hen ? new Color(.6f, .54f, .42f) : new Color(.16f, .15f, .16f);
+            var billDirection = new Vector3(0f, -.26f, 1f).normalized;
+            var billUp = Vector3.Cross(billDirection, Vector3.right).normalized;
+            Cone(b, new Vector3(0f, .0895f, .0635f), billDirection, billUp, .0125f, .005f, .0058f, bill, .35f,
+                Plumage(PlumageWhite, hen, .5f, .3f));
+
+            // Folded wings: u from the shoulder to the tips crossing over the rump,
+            // v from the lower edge on the flank to the upper edge by the back.
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float sign = side;
+                System.Func<float, float, Vector3> wing = (u, v) =>
+                {
+                    float t = Mathf.LerpUnclamped(.03f, -.07f, u);
+                    // Tucked in at the shoulder, standing a little proud of the body behind it.
+                    float proud = Smooth(0f, .3f, u);
+                    float r = Mathf.Max(radius(t / halfLength) * Mathf.Lerp(1f, 1.08f, proud) +
+                        Mathf.Lerp(.0006f, .0024f, proud), .013f);
+                    float low = Mathf.Lerp(-10f, 12f, Mathf.Pow(Mathf.Clamp01(u), 1.6f));
+                    float high = Mathf.LerpUnclamped(60f, 40f, u);
+                    float elevation = Mathf.LerpUnclamped(low, high, v) * Mathf.Deg2Rad;
+                    return centre + axis * t + Vector3.right * (sign * Mathf.Cos(elevation) * r * width) +
+                        up * (Mathf.Sin(elevation) * r);
+                };
+                Surface(b, 6, 3, wing, (u, v) => wing(u, v) - (centre + axis * Mathf.LerpUnclamped(.03f, -.07f, u)),
+                    PlumageWing, hen, n => Grey(.97f));
+            }
+
+            // Tail: a gently ridged, slightly notched fan from under the rump.
+            var tailBase = new Vector3(0f, .035f, -.046f);
+            var tailTip = new Vector3(0f, .024f, -.092f);
+            System.Func<float, float, Vector3> tail = (u, v) =>
+            {
+                float across = u * 2f - 1f, middle = 1f - Mathf.Abs(across);
+                float reach = v * (1f - .09f * middle * v);
+                return Vector3.LerpUnclamped(tailBase, tailTip, reach) +
+                    new Vector3(across * Mathf.Lerp(.0075f, .0125f, v), .0018f * middle, 0f);
+            };
+            Surface(b, 2, 3, tail, (u, v) => Vector3.up, PlumageTail, hen, n => Grey(.92f));
+
+            // Legs: thin pink-brown shanks with three toes forward and one back.
+            Color leg = new Color(.56f, .43f, .37f);
+            Vector2 legSpot = Plumage(PlumageWhite, hen, .5f, .7f);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                var knee = new Vector3(side * .0085f, .028f, .002f);
+                var foot = new Vector3(side * .0095f, .0015f, .006f);
+                Shank(b, knee, foot, .0011f, leg, legSpot);
+                foreach (float yaw in new[] { -28f, 0f, 28f, 180f })
+                {
+                    float length = yaw > 90f ? .008f : yaw == 0f ? .013f : .011f;
+                    Vector3 along = Quaternion.Euler(0f, yaw + side * 6f, 0f) * Vector3.forward;
+                    Vector3 across = new Vector3(along.z, 0f, -along.x) * .0009f;
+                    int a = b.Add(foot + across, Vector3.up, legSpot, leg, 0f);
+                    int c = b.Add(foot - across, Vector3.up, legSpot, leg, 0f);
+                    int tip = b.Add(foot + along * length + Vector3.down * .001f, Vector3.up, legSpot, leg, 0f);
+                    b.Tri(a, tip, c);
+                }
+            }
+            return b.Build(hen ? "Sparrow Hen" : "Sparrow");
+        }
+
+        private static Color Grey(float value) => new Color(value, value, value);
+
+        /// <summary>
+        /// A grid over a smooth surface given as (u, v) to a point. Each vertex
+        /// gets the surface's own normal, turned to agree with
+        /// <paramref name="outward"/>, and its spot in one part of the plumage.
+        /// </summary>
+        private static void Surface(Builder b, int columns, int rows, System.Func<float, float, Vector3> at,
+            System.Func<float, float, Vector3> outward, RectInt part, bool hen, System.Func<Vector3, Color> shade)
+        {
+            int first = b.Vertices.Count;
+            const float step = .002f;
+            for (int j = 0; j <= rows; j++)
+                for (int i = 0; i <= columns; i++)
+                {
+                    float u = (float)i / columns, v = (float)j / rows;
+                    // At a pole the ring has no width, so take the slope just inside it.
+                    float sv = Mathf.Clamp(v, .02f, .98f);
+                    // Slopes per unit of u and v: a sparrow is so small that raw differences
+                    // fall below what Unity will normalise.
+                    Vector3 alongU = (at(u + step, sv) - at(u - step, sv)) / (2f * step);
+                    Vector3 alongV = (at(u, sv + step) - at(u, sv - step)) / (2f * step);
+                    Vector3 normal = Vector3.Cross(alongU, alongV);
+                    Vector3 hint = outward(u, v);
+                    if (normal.sqrMagnitude < 1e-12f) normal = hint;
+                    else if (Vector3.Dot(normal, hint) < 0f) normal = -normal;
+                    normal.Normalize();
+                    b.Add(at(u, v), normal, Plumage(part, hen, u, v), shade(normal), 0f);
+                }
+            for (int j = 0; j < rows; j++)
+                for (int i = 0; i < columns; i++)
+                {
+                    int a = first + j * (columns + 1) + i, c = a + 1, d = a + columns + 1, e = d + 1;
+                    b.Tri(a, d, c);
+                    b.Tri(c, d, e);
+                }
+        }
+
+        /// <summary>A small round bead seated on a surface: an eye.</summary>
+        private static void Bead(Builder b, Vector3 at, Vector3 normal, float size, Color color, float gloss, Vector2 uv)
+        {
+            Vector3 side = Vector3.Cross(normal, Mathf.Abs(normal.y) > .9f ? Vector3.forward : Vector3.up).normalized;
+            Vector3 other = Vector3.Cross(normal, side);
+            const int around = 8;
+            int tip = b.Add(at + normal * size * .75f, normal, uv, color, gloss);
+            float[] lift = { .5f, 0f, -.6f }, spread = { .78f, 1f, .8f };
+            int first = b.Vertices.Count;
+            for (int ring = 0; ring < lift.Length; ring++)
+                for (int k = 0; k < around; k++)
+                {
+                    float angle = k * Mathf.PI * 2f / around;
+                    Vector3 spoke = side * Mathf.Cos(angle) + other * Mathf.Sin(angle);
+                    b.Add(at + spoke * (size * spread[ring]) + normal * (size * lift[ring]),
+                        spoke + normal * lift[ring] * 1.4f, uv, color, gloss);
+                }
+            for (int k = 0; k < around; k++)
+            {
+                int next = (k + 1) % around;
+                b.Tri(tip, first + k, first + next);
+                for (int ring = 0; ring < lift.Length - 1; ring++)
+                {
+                    int a = first + ring * around + k, c = first + ring * around + next;
+                    b.Tri(a, a + around, c);
+                    b.Tri(c, a + around, c + around);
+                }
+            }
+        }
+
+        /// <summary>A rounded cone, wider than tall at its base: a bill.</summary>
+        private static void Cone(Builder b, Vector3 root, Vector3 direction, Vector3 top, float length,
+            float halfWidth, float halfHeight, Color color, float gloss, Vector2 uv)
+        {
+            Vector3 side = Vector3.Cross(top, direction).normalized;
+            const int around = 8;
+            float[] along = { 0f, .55f }, scale = { 1f, .52f };
+            int first = b.Vertices.Count;
+            for (int ring = 0; ring < along.Length; ring++)
+                for (int k = 0; k < around; k++)
+                {
+                    float angle = k * Mathf.PI * 2f / around;
+                    float c = Mathf.Cos(angle), s = Mathf.Sin(angle);
+                    Vector3 offset = side * (c * halfWidth) + top * (s * halfHeight);
+                    // The tip curves down a little, as a finch's does.
+                    Vector3 centre = root + direction * (length * along[ring]) - top * (length * .05f * along[ring]);
+                    Vector3 normal = (side * c / halfWidth + top * s / halfHeight).normalized + direction * .35f;
+                    b.Add(centre + offset * scale[ring], normal, uv, color, gloss);
+                }
+            int tip = b.Add(root + direction * length - top * (length * .12f), direction, uv, color, gloss);
+            for (int k = 0; k < around; k++)
+            {
+                int next = (k + 1) % around;
+                b.Tri(first + k, first + around + k, first + next);
+                b.Tri(first + next, first + around + k, first + around + next);
+                b.Tri(first + around + k, tip, first + around + next);
+            }
+        }
+
+        /// <summary>A thin three-sided shank from knee to foot.</summary>
+        private static void Shank(Builder b, Vector3 from, Vector3 to, float thickness, Color color, Vector2 uv)
+        {
+            Vector3 along = (to - from).normalized;
+            Vector3 side = Vector3.Cross(along, Vector3.right).normalized;
+            Vector3 other = Vector3.Cross(along, side);
+            int first = b.Vertices.Count;
+            for (int k = 0; k < 3; k++)
+            {
+                float angle = k * Mathf.PI * 2f / 3f;
+                Vector3 spoke = side * Mathf.Cos(angle) + other * Mathf.Sin(angle);
+                b.Add(from + spoke * thickness, spoke, uv, color, 0f);
+                b.Add(to + spoke * thickness, spoke, uv, color, 0f);
+            }
+            for (int k = 0; k < 3; k++)
+            {
+                int a = first + k * 2, c = first + ((k + 1) % 3) * 2;
+                b.Tri(a, a + 1, c);
+                b.Tri(c, a + 1, c + 1);
+            }
         }
 
         /// <summary>
