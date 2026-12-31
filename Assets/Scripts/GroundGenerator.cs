@@ -125,6 +125,15 @@ namespace FruitTree
             if (flowerMaterial.HasProperty("_AmbientLight")) flowerMaterial.SetFloat("_AmbientLight", .74f);
             if (flowerMaterial.HasProperty("_LeafTranslucency")) flowerMaterial.SetFloat("_LeafTranslucency", .3f);
             if (flowerMaterial.HasProperty("_Cull")) flowerMaterial.SetFloat("_Cull", 0f);
+            // Painted heads, leaves and buds; the wind reads its bend from the vertex alpha.
+            if (flowerMaterial.HasProperty("_SwayFromAlpha")) flowerMaterial.SetFloat("_SwayFromAlpha", 1f);
+            var atlas = Resources.Load<Texture2D>(Wildflowers.AtlasResource);
+            if (atlas != null && flowerMaterial.HasProperty("_MainTex"))
+            {
+                flowerMaterial.SetTexture("_MainTex", atlas);
+                if (flowerMaterial.HasProperty("_AlphaCutoff")) flowerMaterial.SetFloat("_AlphaCutoff", Wildflowers.Cutoff);
+            }
+            else Debug.LogWarning("FruitTree: the flower atlas is missing; the meadow flowers draw as plain cards.");
             generated.Add(flowerMaterial);
             BuildWildflowers();
         }

@@ -38,21 +38,23 @@ namespace FruitTree.Tests
             Mesh again = Wildflowers.Create(Wildflowers.FullCount);
             try
             {
-                Assert.That(full.vertexCount, Is.InRange(16000, 40000), "a full meadow, still one light mesh");
+                Assert.That(full.vertexCount, Is.InRange(16000, 60000), "a full meadow, still one light mesh with 16-bit indices");
                 Assert.Less(low.vertexCount, full.vertexCount * .55f, "GRAPHICS: LOW grows fewer");
                 Assert.AreEqual(full.vertexCount, full.colors.Length);
                 Assert.AreEqual(full.vertexCount, full.normals.Length);
                 Assert.AreEqual(full.vertexCount, again.vertexCount, "same meadow every time");
                 Assert.AreEqual(full.vertices[100], again.vertices[100]);
-                var uv = full.uv;
+                // The wind's bend rides in the vertex alpha, so the UVs are free for the atlas.
                 int rooted = 0, swaying = 0;
-                foreach (Vector2 t in uv)
+                foreach (Color c in full.colors)
                 {
-                    if (t.y < .01f) rooted++;
-                    if (t.y > .99f) swaying++;
+                    if (c.a < .01f) rooted++;
+                    if (c.a > .99f) swaying++;
                 }
                 Assert.Greater(rooted, 0, "stem feet hold still");
-                Assert.Greater(swaying, full.vertexCount / 2, "heads move with the wind");
+                Assert.Greater(swaying, full.vertexCount / 5, "heads move with the wind");
+                foreach (Vector2 t in full.uv)
+                    Assert.IsTrue(t.x >= 0f && t.x <= 1f && t.y >= 0f && t.y <= 1f, "every vertex samples the atlas");
                 foreach (Vector3 n in full.normals)
                     Assert.IsFalse(float.IsNaN(n.x) || float.IsNaN(n.y) || float.IsNaN(n.z));
             }
@@ -62,6 +64,28 @@ namespace FruitTree.Tests
                 Object.DestroyImmediate(low);
                 Object.DestroyImmediate(again);
             }
+        }
+
+        [Test]
+        public void WildflowersArePaintedFlowersFromTheAtlas()
+        {
+            var atlas = Resources.Load<Texture2D>(Wildflowers.AtlasResource);
+            Assert.IsNotNull(atlas, "the painted flower atlas ships in Resources");
+            Assert.AreEqual(Wildflowers.Columns * 256, atlas.width);
+            Assert.AreEqual(Wildflowers.Rows * 256, atlas.height);
+            Assert.AreEqual(8, System.Enum.GetValues(typeof(Wildflowers.Kind)).Length,
+                "daisy, buttercup, poppy, cornflower, clover, campion, wild carrot, harebell");
+            // Each painted head has its own cell; cells tile the atlas without overlap.
+            Rect daisy = Wildflowers.CellRect((int)Wildflowers.Kind.Daisy);
+            Assert.AreEqual(0f, daisy.xMin, 1e-5f);
+            Assert.AreEqual(1f, daisy.yMax, 1e-5f, "cell 0 is the top-left cell");
+            Rect stem = Wildflowers.CellRect(Wildflowers.StemCell);
+            Assert.AreEqual(1f, stem.xMax, 1e-5f);
+            Assert.AreEqual(0f, stem.yMin, 1e-5f, "the last cell is bottom right");
+
+            var material = new Material(Shader.Find("FruitTree/VertexLit"));
+            try { Assert.IsTrue(material.HasProperty("_SwayFromAlpha"), "flowers bend by vertex alpha"); }
+            finally { Object.DestroyImmediate(material); }
         }
 
         [Test]

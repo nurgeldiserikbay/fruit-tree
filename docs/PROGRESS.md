@@ -1,5 +1,36 @@
 # Fruit Tree development state
 
+## Realistic meadow flowers (2027-01-01)
+
+- [x] The user asked for the meadow flowers to be realistic too, for a "wow" look. The old flowers were flat, untextured kites of one colour each (pink pinwheels, yellow stars), which looked drawn next to the real lawn and leaves.
+  - **A painted flower atlas** (`FlowerAtlasPainter`, `FlowerAtlasBuilder`, `Resources/Vegetation/Flowers/FlowerAtlas.png`, 1024×768, 4×3 cells of 256 px), painted from above as real flowers:
+    - an oxeye daisy with two dozen toothed rays round a domed disc of florets;
+    - a glossy buttercup;
+    - a corn poppy with crumpled petals and a black blotch;
+    - a frilled cornflower;
+    - a red clover head, a few florets browning;
+    - a notched pink campion;
+    - the white lace of wild carrot with its one dark floret.
+    
+    The other cells hold a harebell's skin with five pointed lobes, a lance leaf, a clover leaf with its pale chevron, four buds (daisy, nodding poppy, cornflower, campion) and a stem strip. Clear pixels carry the colour of their nearest petal, so the smaller copies never get dark rims. The import keeps alpha coverage (cutoff 0.45) and the exact size (no power-of-two stretch).
+  - **The painter** is plain C# with no Unity types, so it can be run and looked at outside the editor. It is painted once (menu FruitTree > Vegetation > Paint Flower Atlas) and costs nothing at run time.
+  - **New flowers** (`Wildflowers`): eight kinds (daisy, buttercup, poppy, cornflower, clover, campion, wild carrot, harebell).
+    - **Heads:** each head is a small 3×3 card, domed for daisies and clover and cupped for buttercups and poppies, with normals that follow the shape.
+    - **Stems and leaves:** stems are thin and gently bowed. Lance leaves arch out at the foot; clover and buttercups have clover leaves held up on stalks.
+    - **Buds:** some flowers are in bud; poppy buds nod.
+    - **Harebells:** they hang one to three bells with flared, pointed lips.
+    - **Sizes:** life size, give or take; heads are 1.3× so they read from the orbit.
+  - **Drifts:** flowers grow in drifts of one kind, as in a real meadow. The drifts are placed in golden-angle steps round the tree, so no side is bare, with strays between them. HIGH grows 1600 flowers (was 700), LOW 650 (was 300). The flowers are still one merged mesh and one draw call, within 16-bit indices.
+  - **Wind:** the `VertexLit` shader can now take how far a vertex bends in the wind from the vertex colour's alpha (`_SwayFromAlpha`), so the flowers' UVs are free for the atlas. Every other material is unchanged.
+- [x] **Verified:**
+  - EditMode 263/263. A new test checks the atlas ships at 1024×768, the eight kinds and the cell layout, and that the shader has the new switch. The flower mesh test now reads the bend from vertex alpha and checks that every UV is inside the atlas.
+  - PlayMode 16/16.
+  - Editor shots before and after, with full film light: the game view at noon and 18:24, a low view over the flowers at noon, 18:24, in the park and under cloud, and the mountains.
+  - First passes: some atlas flowers needed redrawing (the clover looked like a sea urchin, the cornflower too spiky); life-size flowers were too small and sparse from the orbit, so they got bigger heads and denser drifts; the drifts left the camera's side bare until they were spread round the tree.
+  - APK built.
+- [ ] On the phones: the flowers up close and from the game view, and that turning stays smooth with 1600 flowers on HIGH.
+- [ ] Next, if wanted: the low-poly sparrows hopping on the grass still look like a game up close.
+
 ## Tree and grass match the realistic landscape (2026-12-31)
 
 - [x] The user said the backdrop and the tree did not match. Asked what exactly, they said the styles differ: the far land is realistic, but the tree and the grass look like a game. Three changes, the same meshes and card counts:

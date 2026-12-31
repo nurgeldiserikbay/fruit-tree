@@ -12,6 +12,7 @@ Shader "FruitTree/VertexLit"
         _GroundFade ("Fade Ground Into Photo", Float) = 0
         _NeutralVertex ("Ignore Vertex Hue", Float) = 0
         _PickSpringAmount ("Springs Back After A Pick", Float) = 0
+        _SwayFromAlpha ("Wind Bend From Vertex Alpha", Float) = 0
         [HideInInspector] _SrcBlend ("Source Blend", Float) = 1
         [HideInInspector] _DstBlend ("Destination Blend", Float) = 0
     }
@@ -37,6 +38,9 @@ Shader "FruitTree/VertexLit"
             float _AlphaCutoff;
             float _GroundFade;
             float _NeutralVertex;
+            // Meadow flowers keep their atlas UVs free: how far each vertex bends
+            // in the wind comes from the vertex colour's alpha instead of uv.y.
+            float _SwayFromAlpha;
             // Global from the weather: 0 calm, up to ~3 in a storm. Unset = calm.
             float _WindGust;
             // Global weather dimming; deliberately not a material property.
@@ -74,7 +78,8 @@ Shader "FruitTree/VertexLit"
                 float gust = sin(_Time.y * 1.1 + local.x * 3.7 + local.z * 2.6) * 0.6 +
                              sin(_Time.y * 1.9 + local.y * 3.3) * 0.4;
                 // Hold stems still while leaf tips gently bend in the breeze.
-                local.xz += gust * _Wind * (1.0 + _WindGust) * saturate(v.uv.y);
+                float bend = _SwayFromAlpha > .5 ? saturate(v.color.a) : saturate(v.uv.y);
+                local.xz += gust * _Wind * (1.0 + _WindGust) * bend;
                 if (_PickSpringActive > 0.5 && _PickSpringAmount > 0.5)
                 {
                     float3 world = mul(unity_ObjectToWorld, float4(local, 1)).xyz;

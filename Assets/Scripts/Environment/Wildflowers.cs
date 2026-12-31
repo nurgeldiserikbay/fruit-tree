@@ -4,34 +4,42 @@ using UnityEngine;
 namespace FruitTree
 {
     /// <summary>
-    /// Patches of meadow flowers round the tree, as in a picture book:
-    /// daisies, buttercups, bluebells, pink campion and taller cosmos, each on
-    /// its own stem with a few leaves at its foot. One merged, texture-free mesh (one draw
-    /// call); the heads sway in the wind through the shared VertexLit shader.
+    /// The meadow round the tree, as a real summer meadow: oxeye daisies,
+    /// buttercups, corn poppies, cornflowers, red clover, pink campion, the
+    /// white lace of wild carrot and nodding harebells, each on a thin, gently
+    /// curved stem with real leaves at its foot, a few still in bud.
+    /// The heads are painted flowers (Resources/Vegetation/Flowers/FlowerAtlas,
+    /// made by the editor's FlowerAtlasPainter) on small domed or cupped cards
+    /// turned up to the sky; stems and leaves are tinted through the vertices.
+    /// One merged mesh, one draw call. The shared VertexLit shader bends each
+    /// vertex in the wind as far as its vertex colour's alpha allows: stem
+    /// feet hold still, heads sway.
     /// </summary>
     public static class Wildflowers
     {
         // From just outside the root flares to where flowers would only be specks.
         public const float InnerRadius = .8f, OuterRadius = 6.2f;
         /// <summary>GRAPHICS: HIGH and LOW.</summary>
-        public const int FullCount = 700, LowCount = 300;
+        public const int FullCount = 1600, LowCount = 650;
         public const float Wind = .024f;
         public const int Seed = 5150;
+        public const string AtlasResource = "Vegetation/Flowers/FlowerAtlas";
+        /// <summary>Alpha below which the painted cards are cut away.</summary>
+        public const float Cutoff = .45f;
         private const float BasketClearance = .6f, BrookClearance = .5f;
 
-        public enum Kind { Daisy, Buttercup, Bluebell, Campion, Cosmos }
+        public enum Kind { Daisy, Buttercup, Poppy, Cornflower, Clover, Campion, WildCarrot, Harebell }
 
-        private static readonly Color DaisyPetal = new Color(.97f, .96f, .91f);
-        private static readonly Color DaisyHeart = new Color(1f, .76f, .16f);
-        private static readonly Color ButtercupPetal = new Color(1f, .80f, .18f);
-        private static readonly Color ButtercupHeart = new Color(.93f, .62f, .12f);
-        private static readonly Color CampionPetal = new Color(.95f, .55f, .73f);
-        private static readonly Color CampionHeart = new Color(.99f, .90f, .92f);
-        private static readonly Color CosmosPetal = new Color(.94f, .50f, .74f);
-        private static readonly Color CosmosHeart = new Color(1f, .80f, .26f);
-        private static readonly Color BellColor = new Color(.45f, .50f, .96f);
-        private static readonly Color StemColor = new Color(.35f, .55f, .24f);
-        private static readonly Color LeafColor = new Color(.33f, .53f, .23f);
+        /// <summary>The atlas is a 4 x 3 grid; cell 0 is top left. Cells 0-6 are the heads, in <see cref="Kind"/> order.</summary>
+        public const int Columns = 4, Rows = 3;
+        public const int BellCell = 7, LeafCell = 8, TrefoilCell = 9, BudCell = 10, StemCell = 11;
+
+        private static readonly Color StemColor = new Color(.32f, .5f, .2f);
+        private static readonly Color GrassColor = new Color(.36f, .53f, .2f);
+
+        /// <summary>Where a cell lies in the atlas, in UV.</summary>
+        public static Rect CellRect(int cell) => new Rect((cell % Columns) / (float)Columns,
+            (Rows - 1 - cell / Columns) / (float)Rows, 1f / Columns, 1f / Rows);
 
         /// <summary>True where nothing should grow: the roots, the basket, the stream.</summary>
         public static bool Blocked(float x, float z)
@@ -47,20 +55,21 @@ namespace FruitTree
         public static Mesh Create(int count, int seed = Seed)
         {
             var random = new System.Random(seed);
-            var builder = new Builder(count * 48);
-            // Flowers grow in patches of one kind, with a few strays between them.
-            int patches = Mathf.Max(1, count / 16);
+            var builder = new Builder(count * 30);
+            // Flowers grow in drifts of one kind, as in a real meadow, with a few strays between them.
+            int patches = Mathf.Max(1, count / 26);
             var centers = new Vector2[patches];
             var kinds = new Kind[patches];
             var sizes = new float[patches];
             for (int p = 0; p < patches; p++)
             {
-                float angle = Next(random) * Mathf.PI * 2f;
-                // More patches close to the tree, where the camera looks down at the grass.
-                float radius = Mathf.Lerp(InnerRadius + .25f, OuterRadius - .5f, Mathf.Pow(Next(random), 1.35f));
+                // Golden-angle steps round the tree, so no side of the meadow is left bare.
+                float angle = p * 2.399963f + (Next(random) - .5f) * .7f;
+                // Spread over the whole meadow, a little thicker towards the tree.
+                float radius = Mathf.Lerp(InnerRadius + .25f, OuterRadius - .4f, Mathf.Pow(Next(random), .85f));
                 centers[p] = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * radius;
                 kinds[p] = PickKind(Next(random));
-                sizes[p] = Mathf.Lerp(.35f, .75f, Next(random));
+                sizes[p] = Mathf.Lerp(.3f, .8f, Next(random));
             }
             int placed = 0;
             for (int attempt = 0; placed < count && attempt < count * 8; attempt++)
@@ -68,17 +77,17 @@ namespace FruitTree
                 Vector2 at;
                 Kind kind;
                 float angle = Next(random) * Mathf.PI * 2f;
-                if (Next(random) < .86f)
+                if (Next(random) < .8f)
                 {
                     int p = random.Next(patches);
                     // Thick in the middle of a patch, thinning out at its edge.
                     at = centers[p] + new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) *
                         (sizes[p] * Next(random));
-                    kind = Next(random) < .85f ? kinds[p] : PickKind(Next(random));
+                    kind = Next(random) < .9f ? kinds[p] : PickKind(Next(random));
                 }
                 else
                 {
-                    float radius = Mathf.Lerp(InnerRadius, OuterRadius, Mathf.Pow(Next(random), 1.4f));
+                    float radius = Mathf.Lerp(InnerRadius, OuterRadius, Mathf.Pow(Next(random), .75f));
                     at = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * radius;
                     kind = PickKind(Next(random));
                 }
@@ -91,11 +100,14 @@ namespace FruitTree
 
         private static Kind PickKind(float roll)
         {
-            if (roll < .31f) return Kind.Daisy;
-            if (roll < .50f) return Kind.Buttercup;
-            if (roll < .68f) return Kind.Bluebell;
-            if (roll < .84f) return Kind.Campion;
-            return Kind.Cosmos;
+            if (roll < .22f) return Kind.Daisy;
+            if (roll < .40f) return Kind.Buttercup;
+            if (roll < .53f) return Kind.Clover;
+            if (roll < .63f) return Kind.Poppy;
+            if (roll < .73f) return Kind.Cornflower;
+            if (roll < .82f) return Kind.Campion;
+            if (roll < .91f) return Kind.WildCarrot;
+            return Kind.Harebell;
         }
 
         private static float Next(System.Random random) => (float)random.NextDouble();
@@ -103,74 +115,132 @@ namespace FruitTree
         private static float Between(System.Random random, float min, float max) =>
             min + (max - min) * (float)random.NextDouble();
 
-        private static void AddFlower(Builder b, Kind kind, Vector2 at, System.Random random)
+        /// <summary>How one kind grows. Heads are a little larger than life (see <see cref="HeadScale"/>), so they still read from the orbit.</summary>
+        private struct Habit
         {
-            var root = new Vector3(at.x, GroundGenerator.HeightAt(at.x, at.y) - .01f, at.y);
-            Vector3 outward = new Vector3(at.x, 0f, at.y).normalized;
-            // Heads turn outward, towards wherever the camera circles, give or take.
-            Vector3 facing = Quaternion.Euler(0f, Between(random, -35f, 35f), 0f) * outward;
-            Vector3 across = new Vector3(-facing.z, 0f, facing.x);
-            float height = kind == Kind.Daisy ? Between(random, .17f, .33f) :
-                kind == Kind.Cosmos ? Between(random, .26f, .42f) :
-                kind == Kind.Buttercup ? Between(random, .12f, .24f) :
-                kind == Kind.Bluebell ? Between(random, .15f, .26f) : Between(random, .14f, .26f);
-            Vector3 head = root + Vector3.up * height +
-                facing * (height * Between(random, .04f, .2f)) + across * (height * Between(random, -.12f, .12f));
-            float shade = Between(random, .86f, 1.1f);
-            b.Stem(root, head, .0042f, across, StemColor * shade);
-            // Two leaves at the foot; every third flower also stands in a tuft of long grass.
-            int leaves = random.Next(3) == 0 ? 6 : 2;
-            for (int i = 0; i < leaves; i++)
-            {
-                float turn = i * 2.4f + Between(random, -.5f, .5f);
-                Vector3 out2 = new Vector3(Mathf.Cos(turn), 0f, Mathf.Sin(turn));
-                bool grass = i >= 2;
-                Vector3 tip = root + out2 * Between(random, .03f, grass ? .09f : .07f) +
-                    Vector3.up * (grass ? Between(random, .14f, .26f) : Between(random, .05f, .11f));
-                b.Blade(root + out2 * (grass ? .02f : 0f), tip, Between(random, .009f, .016f),
-                    (grass ? StemColor : LeafColor) * Between(random, .85f, 1.12f));
-            }
-            // Heads tilt up and outward, so they read as round flowers, not lines.
-            float tilt = Between(random, 30f, 55f) * Mathf.Deg2Rad;
-            Vector3 normal = (Vector3.up * Mathf.Cos(tilt) + facing * Mathf.Sin(tilt)).normalized;
-            float spin = Between(random, 0f, Mathf.PI * 2f);
+            public float MinHeight, MaxHeight, MinRadius, MaxRadius, MinTilt, MaxTilt;
+            // Lift of the card's centre, edge middles and corners, in head radii: domed or cupped.
+            public float Dome, Edge, Corner;
+            public float Stem, Bud, LeafLength, LeafWidth;
+            public int Leaves;
+            public bool Trefoils;
+        }
+
+        private const float HeadScale = 1.3f;
+
+        private static Habit HabitOf(Kind kind)
+        {
             switch (kind)
             {
                 case Kind.Daisy:
-                    // A touch larger than life, as in a picture book, so they read from the orbit.
-                    b.Head(head, normal, 8, Between(random, .052f, .074f), .8f, 0f, spin,
-                        DaisyPetal * shade, DaisyHeart, .3f);
-                    break;
+                    return new Habit { MinHeight = .22f, MaxHeight = .38f, MinRadius = .028f, MaxRadius = .04f, MinTilt = 25f, MaxTilt = 60f,
+                        Dome = .1f, Edge = -.03f, Corner = -.1f, Stem = .0016f, Bud = .12f, LeafLength = .09f, LeafWidth = .012f, Leaves = 2 };
                 case Kind.Buttercup:
-                    b.Head(head, normal, 5, Between(random, .036f, .048f), .98f, .3f, spin,
-                        ButtercupPetal * shade, ButtercupHeart, .26f);
-                    break;
+                    return new Habit { MinHeight = .14f, MaxHeight = .3f, MinRadius = .016f, MaxRadius = .021f, MinTilt = 15f, MaxTilt = 45f,
+                        Dome = -.12f, Edge = .2f, Corner = .32f, Stem = .0013f, Bud = .1f, LeafLength = .03f, Trefoils = true, Leaves = 2 };
+                case Kind.Poppy:
+                    return new Habit { MinHeight = .26f, MaxHeight = .36f, MinRadius = .034f, MaxRadius = .048f, MinTilt = 20f, MaxTilt = 55f,
+                        Dome = -.05f, Edge = .14f, Corner = .24f, Stem = .0019f, Bud = .3f, LeafLength = .1f, LeafWidth = .014f, Leaves = 2 };
+                case Kind.Cornflower:
+                    return new Habit { MinHeight = .25f, MaxHeight = .38f, MinRadius = .02f, MaxRadius = .026f, MinTilt = 25f, MaxTilt = 55f,
+                        Dome = .06f, Edge = .02f, Corner = 0f, Stem = .0014f, Bud = .2f, LeafLength = .1f, LeafWidth = .007f, Leaves = 2 };
+                case Kind.Clover:
+                    return new Habit { MinHeight = .07f, MaxHeight = .15f, MinRadius = .015f, MaxRadius = .019f, MinTilt = 5f, MaxTilt = 30f,
+                        Dome = .6f, Edge = .08f, Corner = -.04f, Stem = .0016f, LeafLength = .022f, Trefoils = true, Leaves = 3 };
                 case Kind.Campion:
-                    b.Head(head, normal, 5, Between(random, .04f, .054f), .9f, .12f, spin,
-                        CampionPetal * shade, CampionHeart, .2f);
-                    break;
-                case Kind.Cosmos:
-                    // Broad pink petals round a golden heart, standing above the rest.
-                    b.Head(head, normal, 8, Between(random, .062f, .084f), .92f, .08f, spin,
-                        CosmosPetal * shade, CosmosHeart, .24f);
-                    break;
+                    return new Habit { MinHeight = .2f, MaxHeight = .34f, MinRadius = .017f, MaxRadius = .023f, MinTilt = 30f, MaxTilt = 60f,
+                        Dome = 0f, Edge = .06f, Corner = .08f, Stem = .0018f, Bud = .2f, LeafLength = .08f, LeafWidth = .015f, Leaves = 2 };
+                case Kind.WildCarrot:
+                    return new Habit { MinHeight = .28f, MaxHeight = .4f, MinRadius = .036f, MaxRadius = .05f, MinTilt = 0f, MaxTilt = 18f,
+                        Dome = .06f, Edge = 0f, Corner = -.05f, Stem = .002f, LeafLength = .1f, LeafWidth = .011f, Leaves = 2 };
                 default:
-                    // Three or four bells nod from one side of the stem.
-                    int bells = 3 + random.Next(2);
-                    for (int i = 0; i < bells; i++)
-                    {
-                        Vector3 hang = head - Vector3.up * (.024f * i) + facing * (.012f * i) +
-                            across * ((i % 2 == 0 ? 1f : -1f) * .009f);
-                        Vector3 opening = (Vector3.down * .75f + facing * .55f +
-                            across * Between(random, -.25f, .25f)).normalized;
-                        b.Bell(hang, opening, Between(random, .029f, .037f), Between(random, .014f, .018f),
-                            BellColor * shade);
-                    }
-                    break;
+                    return new Habit { MinHeight = .18f, MaxHeight = .3f, Stem = .0011f, LeafLength = .07f, LeafWidth = .005f, Leaves = 1 };
             }
         }
 
-        /// <summary>Plain vertex lists; uv.y carries how far the wind may bend each vertex.</summary>
+        private static void AddFlower(Builder b, Kind kind, Vector2 at, System.Random random)
+        {
+            Habit habit = HabitOf(kind);
+            var root = new Vector3(at.x, GroundGenerator.HeightAt(at.x, at.y) - .01f, at.y);
+            Vector3 outward = new Vector3(at.x, 0f, at.y).normalized;
+            // Heads turn outward, towards wherever the camera circles, give or take.
+            Vector3 facing = Quaternion.Euler(0f, Between(random, -50f, 50f), 0f) * outward;
+            Vector3 across = new Vector3(-facing.z, 0f, facing.x);
+            float height = Between(random, habit.MinHeight, habit.MaxHeight);
+            float shade = Between(random, .88f, 1.06f);
+            var tint = new Color(shade, shade * Between(random, .98f, 1.02f), shade * Between(random, .96f, 1.02f));
+            bool bud = Next(random) < habit.Bud;
+            bool nodding = bud && kind == Kind.Poppy;
+            if (nodding) height *= .9f;
+            Vector3 head = root + Vector3.up * height +
+                facing * (height * Between(random, .03f, .18f)) + across * (height * Between(random, -.1f, .1f));
+            Vector3 bend = across * (height * Between(random, -.06f, .06f)) + facing * (height * Between(random, 0f, .05f));
+            b.Stem(root, head, bend, habit.Stem, across, StemColor * shade);
+
+            // Leaves at the foot: lance leaves, or clover leaves for clover and buttercups.
+            int leaves = Mathf.Max(1, habit.Leaves - (random.Next(2) == 0 ? 1 : 0));
+            for (int i = 0; i < leaves; i++)
+            {
+                float turn = i * 2.4f + Between(random, -.5f, .5f);
+                var out2 = new Vector3(Mathf.Cos(turn), 0f, Mathf.Sin(turn));
+                Color leafTint = tint * Between(random, .86f, 1.08f);
+                if (habit.Trefoils)
+                {
+                    float size = habit.LeafLength * Between(random, .75f, 1.15f);
+                    Vector3 stalkTop = root + out2 * Between(random, .01f, .035f) + Vector3.up * Between(random, .02f, .05f);
+                    Vector3 lean = (Vector3.up + out2 * Between(random, .3f, .8f)).normalized;
+                    b.Card(stalkTop, lean, out2, size, CellRect(TrefoilCell), leafTint, .15f);
+                }
+                else
+                {
+                    float length = habit.LeafLength * Between(random, .7f, 1.2f);
+                    b.Leaf(root, out2, length, habit.LeafWidth * Between(random, .85f, 1.15f), length * Between(random, .3f, .7f), leafTint);
+                }
+            }
+            // Every fifth flower also stands in a few blades of longer grass.
+            if (random.Next(5) == 0)
+                for (int i = 0; i < 3; i++)
+                {
+                    float turn = i * 2.1f + Between(random, -.6f, .6f);
+                    var out2 = new Vector3(Mathf.Cos(turn), 0f, Mathf.Sin(turn));
+                    Vector3 tip = root + out2 * Between(random, .03f, .09f) + Vector3.up * Between(random, .12f, .24f);
+                    b.Blade(root + out2 * .015f, tip, Between(random, .004f, .007f), GrassColor * Between(random, .85f, 1.12f));
+                }
+
+            if (kind == Kind.Harebell)
+            {
+                // Two or three bells nod from short stalks at the top of the stem.
+                int bells = 1 + random.Next(3);
+                for (int i = 0; i < bells; i++)
+                {
+                    Vector3 attach = head - Vector3.up * (.022f * i) + across * ((i % 2 == 0 ? 1f : -1f) * .006f * i);
+                    Vector3 hangFrom = attach + facing * Between(random, .008f, .014f) + across * Between(random, -.006f, .006f);
+                    b.Stem(attach, hangFrom, Vector3.up * .004f, .0008f, across, StemColor * shade);
+                    Vector3 opening = (Vector3.down * .8f + facing * .55f + across * Between(random, -.3f, .3f)).normalized;
+                    b.Bell(hangFrom, opening, Between(random, .02f, .026f) * HeadScale, Between(random, .01f, .013f) * HeadScale, tint);
+                }
+                return;
+            }
+            if (bud)
+            {
+                Rect cell = CellRect(BudCell);
+                int quarter = kind == Kind.Poppy ? 1 : kind == Kind.Cornflower ? 2 : kind == Kind.Campion ? 3 : 0;
+                var part = new Rect(cell.x + (quarter % 2) * cell.width * .5f, cell.y + (quarter < 2 ? cell.height * .5f : 0f),
+                    cell.width * .5f, cell.height * .5f);
+                float size = (kind == Kind.Poppy ? .05f : kind == Kind.Daisy || kind == Kind.Buttercup ? .026f : .036f) * HeadScale;
+                b.Cross(head, size, nodding, part, tint, Between(random, 0f, 180f));
+                return;
+            }
+            float tilt = Between(random, habit.MinTilt, habit.MaxTilt) * Mathf.Deg2Rad;
+            Vector3 normal = (Vector3.up * Mathf.Cos(tilt) + facing * Mathf.Sin(tilt)).normalized;
+            b.Head(head, normal, Between(random, 0f, Mathf.PI * 2f), Between(random, habit.MinRadius, habit.MaxRadius) * HeadScale,
+                Inset(CellRect((int)kind)), habit.Dome, habit.Edge, habit.Corner, random.Next(2) == 0, tint);
+        }
+
+        /// <summary>Half a texel in from the cell's edge, so a neighbour never bleeds in.</summary>
+        private static Rect Inset(Rect r) => new Rect(r.x + .0006f, r.y + .0008f, r.width - .0012f, r.height - .0016f);
+
+        /// <summary>Plain vertex lists; the colour's alpha carries how far the wind may bend each vertex.</summary>
         private sealed class Builder
         {
             private readonly List<Vector3> vertices;
@@ -188,12 +258,13 @@ namespace FruitTree
                 triangles = new List<int>(capacity * 2);
             }
 
-            private int Add(Vector3 position, Vector3 normal, Color color, float sway)
+            private int Add(Vector3 position, Vector3 normal, Color color, float sway, Vector2 uv)
             {
+                color.a = sway;
                 vertices.Add(position);
                 normals.Add(normal);
                 colors.Add(color);
-                uvs.Add(new Vector2(.5f, sway));
+                uvs.Add(uv);
                 return vertices.Count - 1;
             }
 
@@ -202,81 +273,149 @@ namespace FruitTree
                 triangles.Add(a); triangles.Add(b); triangles.Add(c);
             }
 
-            /// <summary>A thin ribbon from the ground to the head; the material draws both sides.</summary>
-            public void Stem(Vector3 root, Vector3 head, float width, Vector3 across, Color color)
+            /// <summary>A thin ribbon from the ground to the head, gently bowed; the material draws both sides.</summary>
+            public void Stem(Vector3 root, Vector3 head, Vector3 bend, float width, Vector3 across, Color color)
             {
+                Rect cell = CellRect(StemCell);
+                float left = cell.x + cell.width * .2f, right = cell.x + cell.width * .8f;
+                Vector3 middle = (root + head) * .5f + bend;
                 Vector3 normal = Vector3.Cross(across, head - root).normalized;
-                int a = Add(root - across * width, normal, color * .8f, 0f);
-                int b = Add(root + across * width, normal, color * .8f, 0f);
-                int c = Add(head - across * width * .7f, normal, color, 1f);
-                int d = Add(head + across * width * .7f, normal, color, 1f);
-                Tri(a, c, b);
-                Tri(b, c, d);
+                int a = Add(root - across * width, normal, color * .8f, 0f, new Vector2(left, cell.y + cell.height * .12f));
+                int b = Add(root + across * width, normal, color * .8f, 0f, new Vector2(right, cell.y + cell.height * .12f));
+                int c = Add(middle - across * width * .85f, normal, color * .92f, .35f, new Vector2(left, cell.y + cell.height * .5f));
+                int d = Add(middle + across * width * .85f, normal, color * .92f, .35f, new Vector2(right, cell.y + cell.height * .5f));
+                int e = Add(head - across * width * .7f, normal, color, 1f, new Vector2(left, cell.y + cell.height * .88f));
+                int f = Add(head + across * width * .7f, normal, color, 1f, new Vector2(right, cell.y + cell.height * .88f));
+                Tri(a, c, b); Tri(b, c, d);
+                Tri(c, e, d); Tri(d, e, f);
             }
 
-            /// <summary>One narrow leaf rising from the foot of the stem.</summary>
+            /// <summary>One narrow blade of grass by the stem.</summary>
             public void Blade(Vector3 root, Vector3 tip, float width, Color color)
             {
+                Rect cell = CellRect(StemCell);
                 Vector3 up = tip - root;
                 Vector3 side = Vector3.Cross(up, Vector3.up);
                 side = side.sqrMagnitude < 1e-6f ? Vector3.right : side.normalized;
                 Vector3 normal = Vector3.Cross(side, up).normalized;
-                int a = Add(root - side * width, normal, color * .78f, 0f);
-                int b = Add(root + side * width, normal, color * .78f, 0f);
-                int c = Add(tip, normal, color * 1.1f, .45f);
+                int a = Add(root - side * width, normal, color * .78f, 0f, new Vector2(cell.x + cell.width * .2f, cell.y + cell.height * .12f));
+                int b = Add(root + side * width, normal, color * .78f, 0f, new Vector2(cell.x + cell.width * .8f, cell.y + cell.height * .12f));
+                int c = Add(tip, normal, color * 1.1f, .45f, new Vector2(cell.x + cell.width * .5f, cell.y + cell.height * .88f));
                 Tri(a, c, b);
             }
 
-            /// <summary>A ring of kite-shaped petals round a raised heart.</summary>
-            public void Head(Vector3 centre, Vector3 normal, int petals, float radius, float petalWidth,
-                float cup, float spin, Color petal, Color heart, float heartRadius)
+            /// <summary>A painted lance leaf rising from the stem's foot and arching out.</summary>
+            public void Leaf(Vector3 root, Vector3 outward, float length, float halfWidth, float rise, Color color)
             {
-                Vector3 u = Vector3.Cross(normal, Mathf.Abs(normal.y) > .95f ? Vector3.forward : Vector3.up).normalized;
-                Vector3 v = Vector3.Cross(normal, u);
-                float half = Mathf.PI / petals * petalWidth;
-                Vector3 Around(float angle, float distance, float lift) =>
-                    centre + (u * Mathf.Cos(angle) + v * Mathf.Sin(angle)) * distance + normal * lift;
-                Color tip = Color.Lerp(petal, Color.white, .12f);
-                for (int k = 0; k < petals; k++)
-                {
-                    float angle = spin + k * Mathf.PI * 2f / petals;
-                    int b0 = Add(Around(angle, radius * heartRadius * .7f, 0f), normal, petal * .9f, 1f);
-                    int l = Add(Around(angle - half, radius * .62f, radius * cup * .6f), normal, petal, 1f);
-                    int t = Add(Around(angle, radius, radius * cup), normal, tip, 1f);
-                    int r = Add(Around(angle + half, radius * .62f, radius * cup * .6f), normal, petal, 1f);
-                    Tri(b0, l, r);
-                    Tri(l, t, r);
-                }
-                // The heart sits a touch above the petals so it never flickers into them.
-                int middle = Add(centre + normal * (radius * .1f), normal, heart * 1.05f, 1f);
-                const int heartSides = 6;
-                int first = vertices.Count;
-                for (int k = 0; k < heartSides; k++)
-                {
-                    float angle = spin + k * Mathf.PI * 2f / heartSides;
-                    Add(Around(angle, radius * heartRadius, radius * .06f), normal, heart * .88f, 1f);
-                }
-                for (int k = 0; k < heartSides; k++)
-                    Tri(middle, first + k, first + (k + 1) % heartSides);
+                Rect cell = CellRect(LeafCell);
+                // The painted leaf fills the middle third of its cell's width.
+                float left = cell.x + cell.width * .34f, right = cell.x + cell.width * .66f;
+                Vector3 side = Vector3.Cross(Vector3.up, outward).normalized;
+                Vector3 middle = root + outward * (length * .45f) + Vector3.up * rise;
+                Vector3 tip = root + outward * length + Vector3.up * (rise * .55f);
+                Vector3 lower = Vector3.Cross(middle - root, side).normalized;
+                Vector3 upper = Vector3.Cross(tip - middle, side).normalized;
+                if (lower.y < 0f) lower = -lower;
+                if (upper.y < 0f) upper = -upper;
+                int a = Add(root - side * halfWidth, lower, color * .82f, 0f, new Vector2(left, cell.y + cell.height * .01f));
+                int b = Add(root + side * halfWidth, lower, color * .82f, 0f, new Vector2(right, cell.y + cell.height * .01f));
+                int c = Add(middle - side * halfWidth, (lower + upper).normalized, color, .15f, new Vector2(left, cell.y + cell.height * .47f));
+                int d = Add(middle + side * halfWidth, (lower + upper).normalized, color, .15f, new Vector2(right, cell.y + cell.height * .47f));
+                int e = Add(tip - side * halfWidth, upper, color * 1.04f, .3f, new Vector2(left, cell.y + cell.height * .99f));
+                int f = Add(tip + side * halfWidth, upper, color * 1.04f, .3f, new Vector2(right, cell.y + cell.height * .99f));
+                Tri(a, c, b); Tri(b, c, d);
+                Tri(c, e, d); Tri(d, e, f);
             }
 
-            /// <summary>A small hanging bell: a cone open at the bottom.</summary>
+            /// <summary>A flat painted card, e.g. a clover leaf held up on its stalk.</summary>
+            public void Card(Vector3 centre, Vector3 normal, Vector3 toward, float halfSize, Rect uv, Color color, float sway)
+            {
+                Vector3 u = Vector3.Cross(normal, toward).normalized;
+                Vector3 v = Vector3.Cross(u, normal);
+                int a = Add(centre - u * halfSize - v * halfSize, normal, color, sway, new Vector2(uv.xMin, uv.yMin));
+                int b = Add(centre + u * halfSize - v * halfSize, normal, color, sway, new Vector2(uv.xMax, uv.yMin));
+                int c = Add(centre - u * halfSize + v * halfSize, normal, color, sway, new Vector2(uv.xMin, uv.yMax));
+                int d = Add(centre + u * halfSize + v * halfSize, normal, color, sway, new Vector2(uv.xMax, uv.yMax));
+                Tri(a, c, b); Tri(b, c, d);
+            }
+
+            /// <summary>
+            /// A painted flower head on a 3 x 3 card, lifted in the middle (a domed
+            /// disc) or at the rim (a cup), its normals following the shape.
+            /// </summary>
+            public void Head(Vector3 centre, Vector3 normal, float spin, float radius, Rect uv,
+                float dome, float edge, float corner, bool mirror, Color color)
+            {
+                Vector3 baseU = Vector3.Cross(normal, Mathf.Abs(normal.y) > .95f ? Vector3.forward : Vector3.up).normalized;
+                Vector3 baseV = Vector3.Cross(normal, baseU);
+                Vector3 u = baseU * Mathf.Cos(spin) + baseV * Mathf.Sin(spin);
+                Vector3 v = Vector3.Cross(normal, u) * (mirror ? -1f : 1f);
+                int first = vertices.Count;
+                for (int j = -1; j <= 1; j++)
+                    for (int i = -1; i <= 1; i++)
+                    {
+                        float lift = i == 0 && j == 0 ? dome : i == 0 || j == 0 ? edge : corner;
+                        Vector3 outward = u * i + v * j;
+                        Vector3 n = i == 0 && j == 0 ? normal :
+                            (normal + outward.normalized * ((dome - lift) * 1.2f)).normalized;
+                        Add(centre + outward * radius + normal * (lift * radius), n, color, 1f,
+                            new Vector2(uv.x + (i + 1) * .5f * uv.width, uv.y + (j + 1) * .5f * uv.height));
+                    }
+                for (int j = 0; j < 2; j++)
+                    for (int i = 0; i < 2; i++)
+                    {
+                        int a = first + j * 3 + i;
+                        Tri(a, a + 3, a + 1);
+                        Tri(a + 1, a + 3, a + 4);
+                    }
+            }
+
+            /// <summary>A bud on two crossed cards; a poppy's hangs from the top of its stalk.</summary>
+            public void Cross(Vector3 anchor, float size, bool hanging, Rect uv, Color color, float spin)
+            {
+                for (int k = 0; k < 2; k++)
+                {
+                    Vector3 side = Quaternion.Euler(0f, spin + k * 90f, 0f) * Vector3.right;
+                    Vector3 normal = Vector3.Cross(side, Vector3.up);
+                    // An upright bud's painted stalk overlaps the real stem's end.
+                    Vector3 bottom = hanging ? anchor - Vector3.up * size : anchor - Vector3.up * (size * .36f);
+                    Vector3 top = bottom + Vector3.up * size;
+                    float half = size * .5f;
+                    int a = Add(bottom - side * half, normal, color, 1f, new Vector2(uv.xMin, uv.yMin));
+                    int b = Add(bottom + side * half, normal, color, 1f, new Vector2(uv.xMax, uv.yMin));
+                    int c = Add(top - side * half, normal, color, 1f, new Vector2(uv.xMin, uv.yMax));
+                    int d = Add(top + side * half, normal, color, 1f, new Vector2(uv.xMax, uv.yMax));
+                    Tri(a, c, b); Tri(b, c, d);
+                }
+            }
+
+            /// <summary>A harebell: a closed top, a waist and a flared lip cut into five points by the painting.</summary>
             public void Bell(Vector3 top, Vector3 opening, float length, float radius, Color color)
             {
+                Rect cell = CellRect(BellCell);
                 Vector3 u = Vector3.Cross(opening, Mathf.Abs(opening.y) > .95f ? Vector3.forward : Vector3.up).normalized;
                 Vector3 v = Vector3.Cross(opening, u);
-                int apex = Add(top, -opening, color * .72f, 1f);
                 const int sides = 6;
+                int apex = Add(top, -opening, color * .8f, 1f, new Vector2(cell.x + cell.width * .5f, cell.y + cell.height * .01f));
+                float[] along = { .08f, .55f, 1f }, width = { .28f, .8f, 1f }, height = { .06f, .55f, .985f };
                 int first = vertices.Count;
-                for (int k = 0; k < sides; k++)
-                {
-                    float angle = k * Mathf.PI * 2f / sides;
-                    Vector3 round = u * Mathf.Cos(angle) + v * Mathf.Sin(angle);
-                    Add(top + opening * length + round * radius, (round + opening * .3f).normalized,
-                        Color.Lerp(color, Color.white, .18f), 1f);
-                }
-                for (int k = 0; k < sides; k++)
-                    Tri(apex, first + k, first + (k + 1) % sides);
+                for (int ring = 0; ring < 3; ring++)
+                    for (int s = 0; s <= sides; s++)
+                    {
+                        float angle = s * Mathf.PI * 2f / sides;
+                        Vector3 round = u * Mathf.Cos(angle) + v * Mathf.Sin(angle);
+                        Add(top + opening * (length * along[ring]) + round * (radius * width[ring]),
+                            (round + opening * .25f).normalized, color, 1f,
+                            new Vector2(cell.x + cell.width * s / sides, cell.y + cell.height * height[ring]));
+                    }
+                for (int s = 0; s < sides; s++) Tri(apex, first + s + 1, first + s);
+                for (int ring = 0; ring < 2; ring++)
+                    for (int s = 0; s < sides; s++)
+                    {
+                        int a = first + ring * (sides + 1) + s, b = a + 1, c = a + sides + 1, d = c + 1;
+                        Tri(a, b, c);
+                        Tri(b, d, c);
+                    }
             }
 
             public Mesh Build(string name)
