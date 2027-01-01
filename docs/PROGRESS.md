@@ -81,7 +81,49 @@ The user chose to move to URP, and to use a real HDRI sky (Poly Haven, CC0) whos
    - PlayMode 16/16.
    - Look previews, including close-ups of the trunk and of the crown from below: plated bark with real relief and sun-dappled moss, leaves lit on one half of their fold, a textured lawn. No glints.
    - Left for step 4: the angular leaf silhouettes seen up close, and the hard seam where the leaders leave the trunk.
-4. [ ] **Shape and depth:** a gnarled tree with clustered foliage, dense varied grass, and ambient occlusion in the crown.
+4. [x] **Shape and depth:** a gnarled tree with clustered foliage, dense varied grass, and ambient occlusion in the crown.
+
+   What was done:
+   - **Crown occlusion** (`CrownOcclusion`): once per tree, the leaves are counted into a grid of leaf area per cubic metre (32 cm cells, at most 28 per side). From every cell a vertex reads, the sky's light is followed out along 13 directions and dimmed by the leaves it passes, as through a real canopy. Most weight comes from straight up, then a ring at 55° and a weaker ring at 20°.
+     - Each leaf and limb vertex stores the share of sky it sees in its colour alpha. It runs from 0.42 (light still bounces between leaves) to 1.
+     - The shader dims only the sky's light and reflection by it; the sun keeps its shadow map.
+     - Limbs are dimmed more gently than leaves. Surfaces that face down see the meadow's bounce light, which the crown does not block.
+     - Only the grown tree reads it. The young garden tree rebuilds every frame, and its alpha means nothing.
+   - **Contact shade** (SSAO, HIGH only): URP's screen-space ambient occlusion now runs on the High renderer. Settings: intensity 0.8, radius 0.35 m, depth-normals, half resolution, bilateral blur. It darkens the creases where the trunk meets the ground, where grass stands close, and where the basket sits in the lawn.
+     - On the grown tree it counts only 30%. At full strength it treated every leaf as a wall and turned the inner crown black, and the tree already knows its own shade.
+     - Leaves seen from behind write their turned-over normal, so the shade does not flicker over them.
+     - Medium (Galaxy A51) and Low do not run it.
+   - **Softer leaf edges:** cutout leaves use alpha-to-coverage with the renderers' 2× MSAA. The alpha is sharpened to about a pixel, so edges stay crisp but lose their stair steps.
+   - **One trunk into the leader:** the trunk and its strongest leader are now a single tube, so no seam shows where the leader leaves the trunk. The other leaders start in the heart of the trunk and branch from its side, as at a real crotch.
+   - **Gnarled wood:** the trunk (12 faces) and the leaders (10) swell into lumps and sink into flutes. These wander round as they climb, like twisted grain.
+     - The lumps reach up to 10% of the radius and fade out on limbs thinner than 5 cm.
+     - The normals follow each lump's flanks, and the hollows are a little darker.
+     - The shape comes from plain maths on the tree's seed, never the seeded random, so every fruit keeps its place in the saves.
+   - **Roots:** the five flares are curved: they swell out of the trunk, hug the ground and sink into the soil. Before, they were straight cones whose open tips stood above the lawn.
+   - **Limb elbows:** each limb gets two short extra bends, like an old apple tree's turns toward the light.
+   - **Real grass** (`MeadowBlades`): clumps of 6 to 12 curved, tapering blades, 10 to 34 cm tall, leaning out from their crown.
+     - **Colour:** each clump has its own green: fresh, bluish or yellowing. A blade is dark at the foot, green along its length and sometimes dry at the tip.
+     - **Where it grows:** Perlin patches make lush tussocks in one place and thin turf in the next. The grass thins over the roots, keeps clear of the basket and the brook, and sinks into the photo lawn before the painted cards far off.
+     - **Drawing:** the meadow is cut into 8 sectors round the tree, so the camera skips the grass behind it.
+     - **Light and wind:** the blades take the ground's upward light, glow a little when the low sun shines through them, and sway from their tips.
+     - **Counts:** 4,200 clumps (about 190,000 vertices) on the full film light, 1,500 on the colour grade alone (Galaxy A51). GRAPHICS: LOW grows none and keeps the old short turf. The grass is rebuilt when the graphics setting changes.
+   - **Painted crown shade** (`CrownShade`) is gentler: 0.8–1.12 instead of 0.62–1.18, because the occlusion now gives the depth. The two together made mornings and evenings gloomy.
+
+   Verified:
+   - EditMode 287/287. Seven new tests (`CrownDepthTests`):
+     - inner leaves see less sky than outer and top leaves;
+     - the crown shades its own fork, but bounce light reaches the darkest wood;
+     - only the grown tree reads the baked shade, and its leaves use alpha-to-coverage;
+     - SSAO runs on High only;
+     - gnarled wood closes without a crack and faces outward;
+     - the grass is within budget, grows on every side of the tree, keeps clear of the roots, basket and brook, and sways from the tip;
+     - the grass grows the same every time.
+   - PlayMode 16/16.
+   - Look previews at noon, 8:00, 19:00, in rain and at night, with close-ups of the trunk, the crown from below and the ground.
+     - A control shot without SSAO showed that SSAO alone blackened the inner crown.
+     - With SSAO limited to 30% on the tree, the crown keeps its depth at about the old brightness.
+     - Under rain clouds the crown is deeper, as under real overcast light.
+   - Left for step 5: the cost of the grass and SSAO on phones with the full film light (Redmi Note 13 Pro), and the A51 check.
 5. [ ] **Film polish and phone tiers:** per-mood grading, performance budgets, then the A51 check.
 
 ## Realistic sparrows (2027-01-01)

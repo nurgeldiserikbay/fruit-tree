@@ -18,6 +18,8 @@ Shader "FruitTree/VertexLit"
         _RoughnessRange ("Roughness From The Map (min, max)", Vector) = (0,1,0,0)
         _Smoothness ("Smoothness Without A Map", Range(0,1)) = 0.2
         _Specular ("Sun Highlight And Sky Reflection (0: matte)", Range(0,1)) = 0
+        _OcclusionFromAlpha ("Sky Seen From Vertex Alpha (crown occlusion)", Float) = 0
+        _AlphaToCoverage ("Soft Cutout Edges With MSAA", Float) = 0
         [HideInInspector] _SrcBlend ("Source Blend", Float) = 1
         [HideInInspector] _DstBlend ("Destination Blend", Float) = 0
     }
@@ -48,6 +50,8 @@ Shader "FruitTree/VertexLit"
             float4 _RoughnessRange;
             float _Smoothness;
             float _Specular;
+            float _OcclusionFromAlpha;
+            float _AlphaToCoverage;
             float _SrcBlend;
             float _DstBlend;
         CBUFFER_END
@@ -112,6 +116,7 @@ Shader "FruitTree/VertexLit"
             Name "ForwardLit"
             Tags { "LightMode"="UniversalForward" }
             Blend [_SrcBlend] [_DstBlend]
+            AlphaToMask [_AlphaToCoverage]
 
             HLSLPROGRAM
             #pragma vertex vert
@@ -168,7 +173,11 @@ Shader "FruitTree/VertexLit"
             half4 frag(Varyings i) : SV_Target
             {
                 half4 tex = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv);
-                clip(tex.a - _AlphaCutoff);
+                // Cutout edges: with MSAA, alpha-to-coverage turns the stair
+                // steps of a leaf's outline into a smooth edge. The alpha is
+                // sharpened to about a pixel, so the edge stays crisp.
+                float coverage = saturate((tex.a - _AlphaCutoff) / max(fwidth(tex.a), 1e-4) + .5);
+                clip(_AlphaToCoverage > .5 ? coverage - 1e-3 : tex.a - _AlphaCutoff);
                 // Some cards (grass tufts) carry no normals: light them from above
                 // rather than let a zero vector turn the whole card black.
                 float3 n = dot(i.normalWS, i.normalWS) > 1e-8 ? normalize(i.normalWS) : float3(0, 1, 0);
@@ -202,12 +211,24 @@ Shader "FruitTree/VertexLit"
                 // shade. Materials keep their old relative brightness.
                 float ambientScale = _AmbientLight / .62;
                 float3 sky = SampleSH(n) * ambientScale;
-                float skySeen = 1.0;
+                // Inside the crown the sky shows only through the gaps
+                // (CrownOcclusion bakes how much into the vertex alpha).
+                // A surface turned down sees the meadow's bounce light, which
+                // the leaves above do not block: it is dimmed far less.
+                float skySeen = _OcclusionFromAlpha > .5 ? saturate(i.color.a) : 1.0;
+                skySeen = lerp(sqrt(skySeen), skySeen, saturate(n.y * .5 + .5));
+                sky *= skySeen;
                 #if defined(_SCREEN_SPACE_OCCLUSION)
                 AmbientOcclusionFactor ao = GetScreenSpaceAmbientOcclusion(GetNormalizedScreenSpaceUV(i.positionCS));
-                sky *= ao.indirectAmbientOcclusion;
-                shadow *= ao.directAmbientOcclusion;
-                skySeen = ao.indirectAmbientOcclusion;
+                // The grown tree already knows how much sky its crown lets
+                // through; the screen-space shade, which sees every leaf as a
+                // wall, only deepens its creases a little. Ground, grass and
+                // the basket take it whole: their contact with each other.
+                float contact = _OcclusionFromAlpha > .5 ? .3 : 1.0;
+                float indirectAO = lerp(1.0, ao.indirectAmbientOcclusion, contact);
+                sky *= indirectAO;
+                shadow *= lerp(1.0, ao.directAmbientOcclusion, contact);
+                skySeen *= indirectAO;
                 #endif
 
                 // Leaves: their normals bend out of the crown and the clump, so
@@ -261,7 +282,7 @@ Shader "FruitTree/VertexLit"
                     extra += albedo * float3(.9, .8, .3) * through * .5 * sun.color * lerp(.35, 1.0, shadow);
                 }
 
-                half4 pixel = half4((albedo * (sky + sunLight) + extra), 1);
+                half4 pixel = half4((albedo * (sky + sunLight) + extra), _AlphaToCoverage > .5 ? coverage : 1);
                 pixel.rgb = MixFog(pixel.rgb, i.fogFactor);
                 // Beyond the player's orbit the ground melts into the horizon.
                 if (_GroundFade > .5)
@@ -359,12 +380,14 @@ Shader "FruitTree/VertexLit"
                 float4 positionCS : SV_POSITION;
                 float2 uv : TEXCOORD0;
                 float3 normalWS : TEXCOORD1;
+                float3 positionWS : TEXCOORD2;
             };
 
             Varyings vert(Attributes v)
             {
                 Varyings o;
-                o.positionCS = TransformWorldToHClip(FruitTreeWorldPosition(v));
+                o.positionWS = FruitTreeWorldPosition(v);
+                o.positionCS = TransformWorldToHClip(o.positionWS);
                 o.uv = TRANSFORM_TEX(v.uv, _MainTex);
                 o.normalWS = TransformObjectToWorldNormal(v.normalOS);
                 return o;
@@ -373,7 +396,11 @@ Shader "FruitTree/VertexLit"
             half4 frag(Varyings i) : SV_Target
             {
                 FruitTreeClip(i.uv);
-                return half4(dot(i.normalWS, i.normalWS) > 1e-8 ? normalize(i.normalWS) : float3(0, 1, 0), 0);
+                float3 n = dot(i.normalWS, i.normalWS) > 1e-8 ? normalize(i.normalWS) : float3(0, 1, 0);
+                // A leaf seen from behind faces the camera with its other side;
+                // the contact shade must see that side, or it darkens at random.
+                if (dot(n, GetWorldSpaceViewDir(i.positionWS)) < 0) n = -n;
+                return half4(n, 0);
             }
             ENDHLSL
         }

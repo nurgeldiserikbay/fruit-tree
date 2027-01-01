@@ -36,6 +36,10 @@ namespace FruitTree.Editor
             Configure(high, hdr: true, msaa: 2, shadows: true, shadowMap: 2048, cascades: 2, soft: true, distance: 20f);
             Configure(medium, hdr: false, msaa: 2, shadows: true, shadowMap: 1024, cascades: 1, soft: false, distance: 14f);
             Configure(low, hdr: false, msaa: 2, shadows: false, shadowMap: 256, cascades: 1, soft: false, distance: 0f);
+            // Contact shade where wood meets wood and the trunk meets the grass.
+            EnsureAmbientOcclusion(RenderTier.High, true);
+            EnsureAmbientOcclusion(RenderTier.Medium, false);
+            EnsureAmbientOcclusion(RenderTier.Low, false);
 
             GraphicsSettings.defaultRenderPipeline = high;
             AssignQualityLevels(low, medium, high);
@@ -109,6 +113,67 @@ namespace FruitTree.Editor
             Set(so, "m_ColorGradingLutSize", 32);
             so.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(asset);
+        }
+
+        public const string AmbientOcclusionName = "Contact Shade (SSAO)";
+
+        /// <summary>
+        /// Screen-space ambient occlusion on the tier's renderer, or none: the
+        /// shade in the fork, under the limbs, round the trunk's foot and in
+        /// the grass. Soft and half-resolution; the crown's own shade is baked.
+        /// </summary>
+        private static void EnsureAmbientOcclusion(string tier, bool wanted)
+        {
+            var renderer = AssetDatabase.LoadAssetAtPath<UniversalRendererData>(RendererPath(tier));
+            if (renderer == null) return;
+            ScreenSpaceAmbientOcclusion feature = null;
+            foreach (ScriptableRendererFeature existing in renderer.rendererFeatures)
+                if (existing is ScreenSpaceAmbientOcclusion ssao) feature = ssao;
+            if (!wanted)
+            {
+                if (feature == null) return;
+                renderer.rendererFeatures.Remove(feature);
+                AssetDatabase.RemoveObjectFromAsset(feature);
+                Object.DestroyImmediate(feature, true);
+                SyncFeatureMap(renderer);
+                return;
+            }
+            if (feature == null)
+            {
+                feature = ScriptableObject.CreateInstance<ScreenSpaceAmbientOcclusion>();
+                feature.name = AmbientOcclusionName;
+                AssetDatabase.AddObjectToAsset(feature, renderer);
+                renderer.rendererFeatures.Add(feature);
+            }
+            var so = new SerializedObject(feature);
+            Set(so, "m_Settings.Intensity", .8f);
+            Set(so, "m_Settings.Radius", .35f);
+            Set(so, "m_Settings.DirectLightingStrength", .15f);
+            Set(so, "m_Settings.Falloff", 35f);
+            Set(so, "m_Settings.Downsample", true);
+            Set(so, "m_Settings.AfterOpaque", false);
+            Set(so, "m_Settings.Source", 1); // depth and normals: the leaves write both
+            Set(so, "m_Settings.NormalSamples", 1);
+            Set(so, "m_Settings.Samples", 1);
+            Set(so, "m_Settings.BlurQuality", 0); // high: no blotches on the bark
+            so.ApplyModifiedPropertiesWithoutUndo();
+            feature.SetActive(true);
+            SyncFeatureMap(renderer);
+        }
+
+        // The renderer keeps each feature's file id beside the list.
+        private static void SyncFeatureMap(UniversalRendererData renderer)
+        {
+            var so = new SerializedObject(renderer);
+            SerializedProperty map = so.FindProperty("m_RendererFeatureMap");
+            map.arraySize = renderer.rendererFeatures.Count;
+            for (int i = 0; i < renderer.rendererFeatures.Count; i++)
+            {
+                AssetDatabase.TryGetGUIDAndLocalFileIdentifier(renderer.rendererFeatures[i], out string _, out long id);
+                map.GetArrayElementAtIndex(i).longValue = id;
+            }
+            so.ApplyModifiedPropertiesWithoutUndo();
+            EditorUtility.SetDirty(renderer);
         }
 
         private static void Set(SerializedObject so, string name, bool value)

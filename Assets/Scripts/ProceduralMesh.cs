@@ -69,12 +69,16 @@ namespace FruitTree
         /// Creates a continuous tapered tube along a limb or curved trunk.
         /// Shared rings and smooth normals eliminate hard cylinder joints.
         /// </summary>
+        /// <param name="sides">Faces around the wood; thick trunks need more to stay round up close.</param>
+        /// <param name="gnarl">How far (share of the radius) the old wood swells into lumps and
+        /// sinks into flutes that wander along it; thin limbs stay round.</param>
+        /// <param name="phase">Where this limb's lumps fall, so no two look alike.</param>
         public void BranchCurve(Vector3[] points, float[] radii, Color baseColor,
-            bool smoothTwist = false)
+            bool smoothTwist = false, int sides = 8, float gnarl = 0f, float phase = 0f)
         {
             if (points == null || radii == null || points.Length != radii.Length || points.Length < 2)
                 throw new System.ArgumentException("BranchCurve requires matching path and radius arrays.");
-            const int sides = 8;
+            if (sides < 3) throw new System.ArgumentException("BranchCurve needs at least three sides.");
             int first = positions.Count;
             float distanceAlong = 0f;
             float thickest = 0f;
@@ -103,12 +107,32 @@ namespace FruitTree
                 Vector3 forward = Vector3.Cross(tangent, right).normalized;
                 if (i > 0) distanceAlong += Vector3.Distance(points[i], points[i - 1]);
                 float radius = Mathf.Max(.003f, radii[i]);
+                float lump = gnarl * Mathf.Clamp01((radius - .05f) / .2f);
                 for (int side = 0; side <= sides; side++)
                 {
                     float angle = side * Mathf.PI * 2f / sides;
-                    Vector3 normal = right * Mathf.Cos(angle) + forward * Mathf.Sin(angle);
-                    Color shade = baseColor * (.92f + .08f * Mathf.Cos(angle * 2f));
-                    Vertex(points[i] + normal * radius, normal, shade,
+                    Vector3 outward = right * Mathf.Cos(angle) + forward * Mathf.Sin(angle);
+                    float r = radius, bump = 0f;
+                    Vector3 normal = outward;
+                    if (lump > 0f)
+                    {
+                        // Whole waves around the wood, so the ring closes without a
+                        // seam; each drifts round as it climbs, like twisted grain.
+                        float w1 = 2f * angle + phase + distanceAlong * 2.3f;
+                        float w2 = 3f * angle - phase * .6f + distanceAlong * 1.2f;
+                        float w3 = 5f * angle + phase * 1.7f - distanceAlong * 3.1f;
+                        bump = .5f * Mathf.Sin(w1) + .35f * Mathf.Sin(w2) + .3f * Mathf.Sin(w3);
+                        float slope = lump * (Mathf.Cos(w1) + 1.05f * Mathf.Cos(w2) + 1.5f * Mathf.Cos(w3));
+                        r = radius * (1f + lump * bump);
+                        // The surface leans with the lump's flank: tilt the normal
+                        // against the way the radius grows around the ring.
+                        Vector3 aroundDir = -right * Mathf.Sin(angle) + forward * Mathf.Cos(angle);
+                        normal = outward - aroundDir * (slope / (1f + lump * bump));
+                    }
+                    // The hollows between lumps hold shade and damp; the ridges catch light.
+                    Color shade = baseColor * ((.92f + .08f * Mathf.Cos(angle * 2f)) * (1f + 1.4f * lump * bump));
+                    shade.a = baseColor.a;
+                    Vertex(points[i] + outward * r, normal, shade,
                         new Vector2(side * wrap.x / sides, distanceAlong * wrap.y));
                 }
             }

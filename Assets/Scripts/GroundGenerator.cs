@@ -85,13 +85,19 @@ namespace FruitTree
             if (meadowMaterial != null && meadowMaterial.HasProperty("_Color"))
                 meadowMaterial.SetColor("_Color",
                     photoGround != null ? photoGroundTint : appliedGroundTint);
+            Color bladeTint = photoGround != null
+                ? appliedGrassTint * PhotoGrassShade * photoGrassLight : appliedGrassTint;
             if (bladesMaterial != null && bladesMaterial.HasProperty("_Color"))
-                bladesMaterial.SetColor("_Color", photoGround != null
-                    ? appliedGrassTint * PhotoGrassShade * photoGrassLight : appliedGrassTint);
+                bladesMaterial.SetColor("_Color", bladeTint);
+            // The tall blades carry their own muted greens and stand in the
+            // photo's light: only the theme and the photo's brightness tint them.
+            if (meadowBladesMaterial != null && meadowBladesMaterial.HasProperty("_Color"))
+                meadowBladesMaterial.SetColor("_Color", photoGround != null
+                    ? appliedGrassTint * photoGrassLight : appliedGrassTint);
             // Grass cards are drawn from art, so only their brightness follows the photo.
             Color cardLight = new Color(photoGrassLight, photoGrassLight, photoGrassLight, 1f);
             foreach (Material material in grassMaterials)
-                if (material != bladesMaterial && material.HasProperty("_Color"))
+                if (material != bladesMaterial && material != meadowBladesMaterial && material.HasProperty("_Color"))
                     material.SetColor("_Color", cardLight);
         }
 
@@ -112,9 +118,73 @@ namespace FruitTree
             Create("Meadow Terrain", CreateTerrainMesh(), material);
             Create("Merged Grass", CreateGrassMesh(), grassMaterial);
             CreateIllustratedGrass();
+            CreateMeadowBlades(shader);
             CreateWildflowers(shader);
             ApplyPhotoState();
             GraphicsQuality.Changed += BuildWildflowers;
+            GraphicsQuality.Changed += BuildMeadowBlades;
+        }
+
+        private Material meadowBladesMaterial;
+        private readonly List<MeshRenderer> bladeRenderers = new List<MeshRenderer>();
+        private int bladeClumps = -1;
+
+        /// <summary>Blades of real grass now growing round the tree (none on GRAPHICS: LOW).</summary>
+        public int MeadowBladeVertices
+        {
+            get
+            {
+                int total = 0;
+                foreach (MeshRenderer renderer in bladeRenderers)
+                    if (renderer != null) total += renderer.GetComponent<MeshFilter>().sharedMesh.vertexCount;
+                return total;
+            }
+        }
+
+        private void CreateMeadowBlades(Shader shader)
+        {
+            meadowBladesMaterial = new Material(shader) { name = "Meadow Blades" };
+            if (meadowBladesMaterial.HasProperty("_Wind")) meadowBladesMaterial.SetFloat("_Wind", MeadowBlades.Wind);
+            if (meadowBladesMaterial.HasProperty("_AmbientLight")) meadowBladesMaterial.SetFloat("_AmbientLight", .70f);
+            if (meadowBladesMaterial.HasProperty("_Cull")) meadowBladesMaterial.SetFloat("_Cull", 0f);
+            // Thin blades glow when the low sun shines through them.
+            if (meadowBladesMaterial.HasProperty("_LeafTranslucency")) meadowBladesMaterial.SetFloat("_LeafTranslucency", .22f);
+            generated.Add(meadowBladesMaterial);
+            grassMaterials.Add(meadowBladesMaterial);
+            BuildMeadowBlades();
+        }
+
+        private void BuildMeadowBlades()
+        {
+            if (this == null || meadowBladesMaterial == null) return;
+            int clumps = MeadowBlades.ClumpsFor(CinematicLight.Wanted);
+            if (clumps == bladeClumps) return;
+            bladeClumps = clumps;
+            foreach (MeshRenderer old in bladeRenderers)
+            {
+                if (old == null) continue;
+                grassRenderers.Remove(old);
+                Mesh mesh = old.GetComponent<MeshFilter>().sharedMesh;
+                generated.Remove(mesh);
+                if (Application.isPlaying) { Destroy(mesh); Destroy(old.gameObject); }
+                else { DestroyImmediate(mesh); DestroyImmediate(old.gameObject); }
+            }
+            bladeRenderers.Clear();
+            if (clumps <= 0) return;
+            foreach (Mesh sector in MeadowBlades.Create(clumps, MeadowBlades.Seed, false))
+            {
+                generated.Add(sector);
+                var child = new GameObject(sector.name);
+                child.transform.SetParent(transform, false);
+                child.AddComponent<MeshFilter>().sharedMesh = sector;
+                var renderer = child.AddComponent<MeshRenderer>();
+                renderer.sharedMaterial = meadowBladesMaterial;
+                renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                renderer.receiveShadows = true;
+                renderer.enabled = showGrass;
+                bladeRenderers.Add(renderer);
+                grassRenderers.Add(renderer);
+            }
         }
 
         private Material flowerMaterial;
@@ -357,6 +427,7 @@ namespace FruitTree
         private void OnDestroy()
         {
             GraphicsQuality.Changed -= BuildWildflowers;
+            GraphicsQuality.Changed -= BuildMeadowBlades;
             foreach (var asset in generated)
             {
                 if (asset == null) continue;
