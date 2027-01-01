@@ -126,6 +126,50 @@ The user chose to move to URP, and to use a real HDRI sky (Poly Haven, CC0) whos
    - Left for step 5: the cost of the grass and SSAO on phones with the full film light (Redmi Note 13 Pro), and the A51 check.
 5. [ ] **Film polish and phone tiers:** per-mood grading, performance budgets, then the A51 check.
 
+   What was done:
+   - **A grade for every hour** (`FilmLook.Moods`): each of the seven sky moods has its own warmth, tint, shadow lift and exposure, on top of the glow, saturation and contrast it had.
+     - Noon stays neutral. Sunrise and 19:00 are warm (golden hour the warmest), first light and night cool, dusk a soft mauve.
+     - Night and first light are opened up by a fraction of a stop, so the tree stays readable in the blue.
+     - The grade glides with the sky: it blends the moods by the same weights the sky uses (`DayCycle.CurrentSkies`), so it never jumps on the hour.
+     - Weather takes it over: cloud takes out the warmth, rain greys and cools it, mist lifts the shadows and softens the contrast.
+     - White balance and lift are baked into URP's grading table, so they cost nothing per pixel.
+     - On the colour grade alone (Galaxy A51, no HDR) the exposure and contrast are set for LDR, so the picture is not flat and grey.
+   - **Fixed: rain and mist were graded as a clear day.** The film light looked for the weather in `Awake`, before the weather existed, so it never found it. It now looks in `Start`.
+   - **Frame budget** (`FrameBudget`, watched by `MobilePerformanceBudget`): when a phone cannot hold its frame rate, the picture gets one notch lighter, the loss that shows least first:
+     1. the contact shade (SSAO) goes: its depth-normals pass draws the whole scene a second time;
+     2. the 3D view is drawn at 840 instead of 960;
+     3. half the grass;
+     4. the film light drops from HDR to the colour grade;
+     5. the 3D view is drawn at 720.
+     - A phone is slow when its frames average 25% over the target (at 60 fps: under 48) for two 5-second windows in a row.
+     - It waits after a start, a resume or a new notch, ignores hitches over 0.25 s (loading, an ad closing), and does not measure while the sleep timer slows the game.
+     - It never goes back up in a session, so the picture never pumps. The notch is remembered for the next launch; a new version or a change of GRAPHICS starts from the full picture.
+     - Phones only, and nothing is shown to the player.
+   - **Measured** at phone size in the editor (draw calls / triangles):
+
+     | Picture | Drawn at | Draws | Triangles | Grass vertices |
+     |---|---|---|---|---|
+     | Full film light | 960×2134 | 436 | 597k | 188k |
+     | Full, no SSAO | 840 | 310 | 322k | – |
+     | + half grass | 840 | – | 273k | 94k |
+     | Colour grade (A51) | 960×2133 | 242 | 233k | 67k |
+     | Colour grade | 720 | – | 218k | 34k |
+     | GRAPHICS: LOW | 720×1600 | 135 | 179k | 0 |
+
+     SSAO nearly doubles the geometry, so it goes first.
+
+   Verified:
+   - EditMode 295/295. New tests:
+     - every hour has its own mood, noon is neutral, the warm and cool hours fall in order, and the weather takes the mood over;
+     - the grade glides from one mood to the next without a jump;
+     - the mood reaches both the HDR and the colour-grade phones;
+     - each notch lightens the right thing; only a steadily slow phone loses one, not a hitch or a resting game; the notch is kept only by the version that learned it;
+     - computers and the editor draw the full picture, and SSAO can be switched off.
+   - PlayMode 16/16.
+   - Look previews of all 11 moods (first light, sunrise, 8:00, noon, 19:00, dusk, night, rain, mist, cloudy 19:00) on the full film light and on the A51 colour grade.
+   - Previews now run under their own product name, so they never touch the saves of the game on this computer.
+   - Left: on the Galaxy A51 and the Redmi Note 13 Pro, the real frame rate, whether and when the budget steps down (`[FrameBudget]` in logcat), and the moods on their screens.
+
 ## Realistic sparrows (2027-01-01)
 
 - [x] The user asked for the sparrows to be realistic too, and to try the build on the Samsung. The three sparrows hopping on the grass were brown low-poly blobs: an eight-sided body, a six-sided head, one triangle for the bill and one for the tail, with no eyes, wings or legs.

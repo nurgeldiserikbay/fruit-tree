@@ -46,6 +46,20 @@ namespace FruitTree
         /// <summary>The look on screen now, blended toward the hour.</summary>
         public static DayLook Current { get; private set; } = DayLook.Noon;
 
+        /// <summary>
+        /// How much of each hour sky shows now (PhotoSky.HourSkies values summing
+        /// to 1), gliding with the look; the film grade follows it. Plain day
+        /// until the cycle runs.
+        /// </summary>
+        public static readonly float[] CurrentSkies = DaySkies();
+
+        private static float[] DaySkies()
+        {
+            var skies = new float[PhotoSky.HourSkies];
+            skies[(int)SkyKey.Day] = 1f;
+            return skies;
+        }
+
         public const int FireflyCount = 40;
         public const float FireflySize = .13f, FireflyDrift = .3f;
         private const float CricketVolume = .07f, BlendSeconds = 2.5f, SwarmFollowSeconds = 2.5f;
@@ -294,6 +308,7 @@ namespace FruitTree
         private void Apply(bool force)
         {
             Current = shown;
+            Array.Copy(shownSky, CurrentSkies, shownSky.Length);
             if (environment != null && (force || Changed() || SunMoved() || SkyMoved()))
             {
                 appliedSunAngles = shownSunAngles;

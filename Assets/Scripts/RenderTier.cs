@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 
 namespace FruitTree
 {
@@ -34,6 +35,20 @@ namespace FruitTree
             RenderPipelineAsset asset = Load(quality);
             if (asset != null && QualitySettings.renderPipeline != asset)
                 QualitySettings.renderPipeline = asset;
+            // A phone that cannot keep up loses the contact shade (FrameBudget).
+            // Only in a built game: in the editor this would rewrite the
+            // project's renderer asset.
+            if (!Application.isEditor) SetContactShade(FrameBudget.ContactShadeAllowed);
+        }
+
+        /// <summary>Turns the High renderer's screen-space ambient occlusion on or off.</summary>
+        public static void SetContactShade(bool on)
+        {
+            var data = Resources.Load<ScriptableRendererData>(High + "-Renderer");
+            if (data == null) return;
+            foreach (ScriptableRendererFeature feature in data.rendererFeatures)
+                if (feature is ScreenSpaceAmbientOcclusion && feature.isActive != on)
+                    feature.SetActive(on);
         }
     }
 }

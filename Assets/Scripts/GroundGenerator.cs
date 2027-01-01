@@ -123,6 +123,7 @@ namespace FruitTree
             ApplyPhotoState();
             GraphicsQuality.Changed += BuildWildflowers;
             GraphicsQuality.Changed += BuildMeadowBlades;
+            FrameBudget.Changed += BuildMeadowBlades;
         }
 
         private Material meadowBladesMaterial;
@@ -157,7 +158,7 @@ namespace FruitTree
         private void BuildMeadowBlades()
         {
             if (this == null || meadowBladesMaterial == null) return;
-            int clumps = MeadowBlades.ClumpsFor(CinematicLight.Wanted);
+            int clumps = Mathf.RoundToInt(MeadowBlades.ClumpsFor(CinematicLight.Wanted) * FrameBudget.GrassAllowed);
             if (clumps == bladeClumps) return;
             bladeClumps = clumps;
             foreach (MeshRenderer old in bladeRenderers)
@@ -428,6 +429,7 @@ namespace FruitTree
         {
             GraphicsQuality.Changed -= BuildWildflowers;
             GraphicsQuality.Changed -= BuildMeadowBlades;
+            FrameBudget.Changed -= BuildMeadowBlades;
             foreach (var asset in generated)
             {
                 if (asset == null) continue;

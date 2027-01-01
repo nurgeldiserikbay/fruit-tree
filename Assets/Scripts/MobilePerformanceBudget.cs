@@ -10,14 +10,16 @@ namespace FruitTree
     }
 
     /// <summary>
-    /// Lightweight mobile frame-budget defaults. Never uses a continuous
-    /// FPS polling loop and never changes fruit count or save identities.
-    /// The platform limits remain targets until measured on actual phones.
+    /// Mobile frame-budget defaults, and the watch that lightens the picture
+    /// on a phone that cannot keep up (FrameBudget). Watching costs a few
+    /// additions a frame; it never changes fruit count or save identities.
     /// </summary>
     public sealed class MobilePerformanceBudget : MonoBehaviour
     {
         public Light sun;
         public MobilePerformanceTier ActiveTier { get; private set; }
+
+        private FrameBudget.Watch watch;
 
         public static MobilePerformanceTier Recommend(int systemRamMb, int graphicsRamMb)
         {
@@ -42,7 +44,7 @@ namespace FruitTree
 
         private void Start()
         {
-            if (!Application.isMobilePlatform) return;
+            if (!Application.isMobilePlatform) { enabled = false; return; }
             ActiveTier = Recommend(SystemInfo.systemMemorySize,
                 SystemInfo.graphicsMemorySize);
             QualitySettings.vSyncCount = 0;
@@ -54,13 +56,41 @@ namespace FruitTree
             if (sun != null) sun.shadows = LightShadows.Soft;
             ApplyRenderScale();
             GraphicsQuality.Changed += ApplyRenderScale;
+            GraphicsQuality.Changed += StartOver;
+            FrameBudget.Changed += ApplyRenderScale;
+            watch = new FrameBudget.Watch();
             Debug.Log("Fruit Tree mobile visual tier: " + ActiveTier +
                 " (RAM=" + SystemInfo.systemMemorySize +
-                "MB, VRAM=" + SystemInfo.graphicsMemorySize + "MB), drawn at " +
-                Screen.width + "x" + Screen.height);
+                "MB, VRAM=" + SystemInfo.graphicsMemorySize + "MB), film " + CinematicLight.Wanted +
+                ", frame budget notch " + FrameBudget.Level + ", drawn at " + Screen.width + "x" + Screen.height);
         }
 
-        private void OnDestroy() => GraphicsQuality.Changed -= ApplyRenderScale;
+        private void OnDestroy()
+        {
+            GraphicsQuality.Changed -= ApplyRenderScale;
+            GraphicsQuality.Changed -= StartOver;
+            FrameBudget.Changed -= ApplyRenderScale;
+        }
+
+        // The player chose a new GRAPHICS level: learn the phone again from the full picture.
+        private void StartOver()
+        {
+            FrameBudget.StartOver();
+            watch?.Restart();
+        }
+
+        private void Update()
+        {
+            if (watch == null) return;
+            if (!watch.Tick(Time.unscaledDeltaTime, Application.targetFrameRate)) return;
+            FrameBudget.StepDown();
+        }
+
+        // Back from the background (or an ad): the first seconds are not typical.
+        private void OnApplicationPause(bool paused)
+        {
+            if (!paused) watch?.Restart();
+        }
 
         // Modern phones have far more pixels than a soft, painted scene needs:
         // a 1220x2712 screen is 3.3 million pixels of leaves every frame. The
@@ -68,8 +98,8 @@ namespace FruitTree
         private void ApplyRenderScale()
         {
             int nativeWidth = Display.main.systemWidth, nativeHeight = Display.main.systemHeight;
-            int shortSide = GraphicsQuality.High && ActiveTier != MobilePerformanceTier.Low ?
-                HighShortSide : LowShortSide;
+            int shortSide = FrameBudget.ShortSide(GraphicsQuality.High && ActiveTier != MobilePerformanceTier.Low ?
+                HighShortSide : LowShortSide);
             Vector2Int size = RenderSize(nativeWidth, nativeHeight, shortSide);
             if (size.x != Screen.width || size.y != Screen.height)
                 Screen.SetResolution(size.x, size.y, FullScreenMode.FullScreenWindow);
