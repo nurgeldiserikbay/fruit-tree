@@ -21,6 +21,23 @@ namespace FruitTree
             uv.Add(tex);
         }
 
+        /// <summary>Metres of bark one bark photo covers, across and along.</summary>
+        public const float BarkTile = 1.2f;
+
+        /// <summary>
+        /// How many times the bark photo wraps around a limb of this radius
+        /// (x) and how many photos fit in a metre along it (y). Whole wraps
+        /// leave no seam; the length follows the wrap so the furrows keep
+        /// their real shape on trunk and twig alike, and only the finest
+        /// twigs are stretched a little rather than tiled into noise.
+        /// </summary>
+        public static Vector2 BarkWrap(float radius)
+        {
+            float around = 2f * Mathf.PI * Mathf.Max(.003f, radius);
+            float wraps = Mathf.Max(1f, Mathf.Round(around / BarkTile));
+            return new Vector2(wraps, Mathf.Min(wraps / around, 6f / BarkTile));
+        }
+
         public void Branch(Vector3 start, Vector3 finish, float r0, float r1, Color baseColor)
         {
             Vector3 axis = (finish - start).normalized;
@@ -28,6 +45,7 @@ namespace FruitTree
             Vector3 forward = Vector3.Cross(axis, right).normalized;
             int first = positions.Count;
             const int sides = 8;
+            Vector2 wrap = BarkWrap(Mathf.Max(r0, r1));
             for (int ring = 0; ring < 2; ring++)
             {
                 float radius = ring == 0 ? r0 : r1;
@@ -36,7 +54,7 @@ namespace FruitTree
                 {
                     float t = s * Mathf.PI * 2f / sides;
                     Vector3 normal = right * Mathf.Cos(t) + forward * Mathf.Sin(t);
-                    Vertex(center + normal * radius, normal, baseColor * (0.88f + 0.12f * Mathf.Cos(t)), new Vector2(s / (float)sides, (ring == 0 ? 0f : Vector3.Distance(start, finish)) * .65f));
+                    Vertex(center + normal * radius, normal, baseColor * (0.88f + 0.12f * Mathf.Cos(t)), new Vector2(s * wrap.x / sides, (ring == 0 ? 0f : Vector3.Distance(start, finish)) * wrap.y));
                 }
             }
             for (int s = 0; s < sides; s++)
@@ -59,6 +77,9 @@ namespace FruitTree
             const int sides = 8;
             int first = positions.Count;
             float distanceAlong = 0f;
+            float thickest = 0f;
+            foreach (float r in radii) thickest = Mathf.Max(thickest, r);
+            Vector2 wrap = BarkWrap(thickest);
             Vector3 lastTangent = Vector3.zero, lastRight = Vector3.zero;
             for (int i = 0; i < points.Length; i++)
             {
@@ -88,7 +109,7 @@ namespace FruitTree
                     Vector3 normal = right * Mathf.Cos(angle) + forward * Mathf.Sin(angle);
                     Color shade = baseColor * (.92f + .08f * Mathf.Cos(angle * 2f));
                     Vertex(points[i] + normal * radius, normal, shade,
-                        new Vector2(side / (float)sides, distanceAlong * .65f));
+                        new Vector2(side * wrap.x / sides, distanceAlong * wrap.y));
                 }
             }
             for (int ring = 0; ring < points.Length - 1; ring++)

@@ -15,3 +15,6 @@
 .utmp/
 # HDR sources for the photo-sky baker (large; see Assets/Editor/SkyBaker.cs)
 SkySources/
+
+# Photo surface sources for the surface baker (large, downloaded; see Assets/Editor/SurfaceBaker.cs)
+SurfaceSources/

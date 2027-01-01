@@ -70,10 +70,11 @@ namespace FruitTree
             public Vector2 Root, Along, Across;
             public float Length, Light;
             public Color Colour;
-            public bool Back;
+            public bool Back, Under;
         }
 
         private static readonly Dictionary<string, Texture2D> Cache = new Dictionary<string, Texture2D>();
+        private static readonly Dictionary<string, Texture2D> SurfaceCache = new Dictionary<string, Texture2D>();
 
         /// <summary>The species' leaves (made on first use and kept).</summary>
         public static Texture2D For(string species)
@@ -255,7 +256,7 @@ namespace FruitTree
                 leaves.Add(new Placed
                 {
                     Root = root, Along = along, Across = across, Length = length,
-                    Light = Range(0f, 1f) < .5f ? 1f : -1f, Colour = colour
+                    Light = Range(0f, 1f) < .5f ? 1f : -1f, Colour = colour, Under = i == underside
                 });
             }
             return leaves;
@@ -316,6 +317,142 @@ namespace FruitTree
             return texture;
         }
 
+        /// <summary>
+        /// The relief of the species' leaves, texel for texel over
+        /// <see cref="For"/>: red and green hold the surface normal's lean
+        /// along the texture's u and v, blue the roughness (made on first use
+        /// and kept; linear, for FruitTree/VertexLit's surface map). Each leaf
+        /// is folded into a shallow trough along its midrib with the rim
+        /// curling down, arched from stalk to tip and pressed with side veins;
+        /// the odd leaf showing its underside bulges the other way and is
+        /// matte, the twig is round and rough. So the sun catches one half of
+        /// a leaf and the sky glances off its ridge, as on a real tree.
+        /// </summary>
+        public static Texture2D SurfaceFor(string species)
+        {
+            string key = species ?? "apple";
+            if (SurfaceCache.TryGetValue(key, out Texture2D cached) && cached != null) return cached;
+            Texture2D texture = CreateSurface(key);
+            SurfaceCache[key] = texture;
+            return texture;
+        }
+
+        public static Texture2D CreateSurface(string species)
+        {
+            var texture = new Texture2D(Size, Size, TextureFormat.RGBA32, true, true)
+            {
+                name = "Leaf Relief " + species,
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Trilinear,
+                anisoLevel = 2
+            };
+            texture.SetPixels(SurfacePixels(species), 0);
+            // Plain averaging suits relief: in the distance the folds and veins
+            // even out and the leaf mass turns smoothly matte. Nothing reads it
+            // back, so the CPU copy is let go.
+            texture.Apply(true, true);
+            return texture;
+        }
+
+        /// <summary>The full-size relief texels of <see cref="SurfaceFor"/>, row by row from the bottom.</summary>
+        public static Color[] SurfacePixels(string species)
+        {
+            Shape shape = ShapeFor(species);
+            Spray spray = SprayFor(species);
+            List<Placed> leaves = Arrange(species, shape, spray);
+            const int count = Size * Size;
+            var lean = new Vector2[count];
+            var rough = new float[count];
+            var where = new Vector2[count];
+            float texel = Aspect * 1.4f / Size;
+            for (int py = 0; py < Size; py++)
+                for (int px = 0; px < Size; px++)
+                {
+                    int i = py * Size + px;
+                    where[i] = ToCard((px + .5f) / Size - .5f, (py + .5f) / Size - .5f);
+                    rough[i] = .6f;
+                }
+
+            // Painted in the same order as the colours, so overlaps agree.
+            float glossy = Mathf.Lerp(.62f, .38f, spray.Gloss);
+            foreach (Placed leaf in leaves)
+                if (leaf.Back) ReliefLeaf(shape, leaf, where, lean, rough, texel, .6f);
+            ReliefTwig(where, lean, rough, texel);
+            foreach (Placed leaf in leaves)
+                if (!leaf.Back) ReliefLeaf(shape, leaf, where, lean, rough, texel, leaf.Under ? .75f : glossy);
+
+            var pixels = new Color[count];
+            for (int i = 0; i < count; i++)
+                pixels[i] = new Color(lean[i].x * .5f + .5f, lean[i].y * .5f + .5f, rough[i], 1f);
+            return pixels;
+        }
+
+        // A lean of the surface in card space (x across, y along, in leaf
+        // lengths per leaf length) as the normal map's lean along the texture's
+        // u and v. The card's UVs run diagonally (see ToCard), so both card
+        // directions feed both texture directions.
+        private static Vector2 CardLeanToTexture(Vector2 lean)
+        {
+            const float acrossPerU = Aspect / (1.4f * .74f);
+            const float alongPerU = 1f / 1.4f;
+            // One texture unit spans about 1.36 leaf lengths on the card.
+            const float toSlope = 1f / 1.36f;
+            return new Vector2(lean.x * acrossPerU + lean.y * alongPerU,
+                -lean.x * acrossPerU + lean.y * alongPerU) * toSlope;
+        }
+
+        private static void ReliefLeaf(Shape shape, Placed leaf, Vector2[] where, Vector2[] lean,
+            float[] rough, float texel, float roughness)
+        {
+            Vector2 centre = leaf.Root + leaf.Along * (leaf.Length * .5f);
+            float reach = leaf.Length * .62f + .05f;
+            const float veinWidth = .18f;
+            for (int i = 0; i < where.Length; i++)
+            {
+                Vector2 p = where[i];
+                if ((p - centre).sqrMagnitude > reach * reach) continue;
+                float cover = Cover(shape, leaf, p, texel, out float u, out float v, out float half);
+                if (cover <= 0f) continue;
+                float side = v < 0f ? -1f : 1f;
+                float off = Mathf.Abs(v);
+                // A shallow trough along the midrib, the rim curling down; an
+                // upturned leaf bulges instead, a leaf behind folds less.
+                float fold = (.45f - .9f * off) * (leaf.Under ? -1f : 1f) * (leaf.Back ? .7f : 1f);
+                Vector2 tilt = -leaf.Across * (fold * side);
+                // Arched from the stalk to the tip.
+                tilt -= leaf.Along * (.24f * Mathf.Cos(Mathf.PI * Mathf.Clamp01(u)));
+                // Side veins pressed in as soft grooves, as painted in the colour.
+                float vein = u * 8f - off * 2.2f;
+                float d = vein - Mathf.Round(vein);
+                float groove = Mathf.Exp(-d * d / (veinWidth * veinWidth));
+                float slope = -2f * d / (veinWidth * veinWidth) * groove;
+                float depth = .0035f * (1f - off * off) * Mathf.SmoothStep(.1f, .3f, u);
+                Vector2 acrossVein = leaf.Along * (8f / leaf.Length) -
+                    leaf.Across * (2.2f * side / Mathf.Max(half, texel));
+                tilt += acrossVein * (depth * slope);
+                if (tilt.sqrMagnitude > 1f) tilt.Normalize();
+                lean[i] = Vector2.Lerp(lean[i], CardLeanToTexture(tilt), cover);
+                rough[i] = Mathf.Lerp(rough[i], roughness, cover);
+            }
+        }
+
+        // The twig: round, so its sides turn away, and rough bark.
+        private static void ReliefTwig(Vector2[] where, Vector2[] lean, float[] rough, float texel)
+        {
+            for (int i = 0; i < where.Length; i++)
+            {
+                Vector2 p = where[i];
+                if (p.y < 0f || p.y > .9f) continue;
+                float thick = Mathf.Lerp(.016f, .008f, p.y / .9f);
+                float off = p.x - TwigX(p.y);
+                float cover = Mathf.Clamp01((thick - Mathf.Abs(off)) / texel + .5f) * Mathf.Clamp01((.9f - p.y) / .03f);
+                if (cover <= 0f) continue;
+                var tilt = new Vector2(Mathf.Clamp(off / thick, -1f, 1f) * .85f, 0f);
+                lean[i] = Vector2.Lerp(lean[i], CardLeanToTexture(tilt), cover);
+                rough[i] = Mathf.Lerp(rough[i], .85f, cover);
+            }
+        }
+
         // The twig, thinning towards the tip.
         private static void PaintTwig(Spray spray, Vector2[] where, Color[] colour, float[] alpha, float texel)
         {
@@ -356,13 +493,16 @@ namespace FruitTree
                     if (cover <= 0f) continue;
                     Color c = leaf.Colour;
                     float edge = v * v;
-                    // Folded along the midrib: one half turned to the light.
-                    c *= v * leaf.Light > 0f ? 1.07f : .88f;
+                    // Folded along the midrib: one half turned to the light. The
+                    // relief map folds the leaf for the sun as well, so the
+                    // painted hint stays faint.
+                    c *= v * leaf.Light > 0f ? 1.04f : .93f;
                     // Deeper at the rim and at the stalk, fullest towards the tip.
                     c *= Mathf.Lerp(1.06f, .8f, edge) * Mathf.Lerp(.82f, 1.04f, Mathf.SmoothStep(0f, .45f, u));
                     // A soft sheen across the lit half; strongest on glossy citrus.
+                    // Faint: the shader adds the sky's real reflection on top.
                     float band = (v * leaf.Light - .35f) / .32f;
-                    float sheen = spray.Gloss * (leaf.Back ? .07f : .2f) * Mathf.Exp(-band * band) * Mathf.Sin(Mathf.PI * Mathf.Clamp01(u));
+                    float sheen = spray.Gloss * (leaf.Back ? .04f : .1f) * Mathf.Exp(-band * band) * Mathf.Sin(Mathf.PI * Mathf.Clamp01(u));
                     c += new Color(.85f, .95f, .75f) * sheen;
                     // Faint side veins running out and up from the midrib.
                     float vein = u * 8f - Mathf.Abs(v) * 2.2f;

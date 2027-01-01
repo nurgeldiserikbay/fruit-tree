@@ -57,7 +57,30 @@ The user chose to move to URP, and to use a real HDRI sky (Poly Haven, CC0) whos
    - Look previews at noon, 6:00, 8:00, 19:00, dusk, night, mist, rain, and looking out at the horizon: real clouds and sky colour at every hour, light and shade in the crown at noon, a readable blue moonlit crown at night.
    - Windows build: 170 MB, the skies 5.3 MB each. The new build runs on the PC.
    - Still to check: APK size and memory on the A51 with 4096-wide skies (ASTC 6×6, about 2.5 MB each, up to four loaded at once).
-3. [ ] **PBR materials:** photo bark, leaves, fruit, ground and grass with normal and roughness maps (ambientCG, Poly Haven, CC0).
+3. [x] **PBR materials:** photo bark, leaves, fruit, ground and grass with normal and roughness maps (ambientCG, Poly Haven, CC0).
+
+   What was done:
+   - **Photographed surfaces** (CC0): the bark photos are Poly Haven's `bark_willow_02` and `sakura_bark` by Charlotte Baglioni, and the lawn relief is ambientCG's `Grass004`. The 2k sources stay outside the project (`SurfaceSources/`, ignored by git).
+   - **Baker** (`Fruit Tree/Surfaces/Bake Surface Maps`, `SurfaceBaker`): shrinks each source to 1024 (colour averaged in linear light). It writes the colour photo and a surface map: normal x and y in red and green (OpenGL convention), roughness in blue. The surface map is imported as linear data, BC7 on PC and ASTC 6×6 on Android.
+   - **Import rules:** the old `TreeTextureImporter` forced every tree texture to sRGB at 512. It now keeps surface maps linear and gives the bark photos 1024 texels in BC7 and ASTC 6×6.
+   - **Shader** (`VertexLit`): an optional surface map. The relief needs no mesh tangents: it works from how position and UV change across the pixel (cotangent frame). It adds a GGX sun highlight like URP Lit, with specular anti-aliasing so relief never sparkles, and the sky's real reflection. Reflections are weaker in the crown's shadow and in screen-space occlusion. Without a map (grass cards, flowers, scenery) everything stays matte as before.
+   - **Sky reflection** (`SkyReflection`): a realtime reflection probe that sees only the sky sphere, which now sits on its own layer 30. It renders again only when the sky has changed (another hour's photo, the weather, the theme or the sun's turn), at most every 1.5 s, one face per frame. Faces are 128 px on HIGH and 64 below. The fruit (URP Lit) now mirrors the real sky too.
+   - **Bark:** the stone fruit and citrus grow the smooth, banded sakura bark, and apple, pear and pomegranate the furrowed willow bark. A shade of 0.86 brings the photos down to real bark brightness. Roughness runs 0.6–1, so bark is never glossy.
+   - **Bark proportions:** the bark photo wraps a whole number of times round each limb, about one photo per 1.2 m, and runs along it at the same scale. So the furrows keep their real shape on trunk and twig alike; before, one wrap stretched them 8× on thin limbs. The moss is a dull olive instead of the saturated green that glared on the lighter bark.
+   - **Leaves:** `LeafTexture.SurfaceFor` draws a relief map over each species' painted spray:
+     - each leaf is folded into a shallow trough along its midrib, with the rim curling down;
+     - it is arched from stalk to tip, with soft side-vein grooves;
+     - the upturned leaf bulges the other way and is matte, and the twig is round.
+     - Roughness follows the species' gloss: citrus is glossiest.
+     - The painted fold and sheen are halved, because the light now does them.
+     - The sky reflection on leaves is kept at 0.35. At full strength the crown looked frosted, because a leaf inside the crown mostly sees other leaves.
+   - **Lawn:** the photographed lawn gets Grass004's relief, roughness 0.75–1 and a faint sky sheen (0.3). At full strength it turned the morning meadow grey.
+
+   Verified:
+   - EditMode 280/280. Seven new tests: plain surfaces stay matte; the surface maps are linear, compressed, mipmapped and power-of-two; which species grows which bark; the bark keeps its proportions, with whole wraps and no seam; limb UVs follow the bark; the leaf relief (flat gaps, folds leaning both ways, citrus glossier than apple, made once); the sky probe sees only the sky and renders only on change.
+   - PlayMode 16/16.
+   - Look previews, including close-ups of the trunk and of the crown from below: plated bark with real relief and sun-dappled moss, leaves lit on one half of their fold, a textured lawn. No glints.
+   - Left for step 4: the angular leaf silhouettes seen up close, and the hard seam where the leaders leave the trunk.
 4. [ ] **Shape and depth:** a gnarled tree with clustered foliage, dense varied grass, and ambient occlusion in the crown.
 5. [ ] **Film polish and phone tiers:** per-mood grading, performance budgets, then the A51 check.
 

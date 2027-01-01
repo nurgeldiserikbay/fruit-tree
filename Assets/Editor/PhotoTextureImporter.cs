@@ -57,8 +57,7 @@ namespace FruitTree.Editor
                 importer.textureCompression = TextureImporterCompression.Uncompressed;
                 importer.maxTextureSize = 1024;
             }
-            else if (assetPath == "Assets/Resources/TreeTextures/Bark.jpg" ||
-                assetPath.StartsWith("Assets/Resources/Ground/"))
+            else if (assetPath.StartsWith("Assets/Resources/Ground/"))
             {
                 importer.wrapMode = TextureWrapMode.Repeat;
                 importer.mipmapEnabled = true;

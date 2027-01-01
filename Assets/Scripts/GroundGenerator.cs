@@ -25,6 +25,9 @@ namespace FruitTree
         // Muted undergrowth that sits inside the photographed light.
         private static readonly Color PhotoGrassShade = new Color(.62f, .66f, .55f, 1f);
         private const float PhotoGroundTiles = 18f;
+        // A meadow is matte: a faint sheen of sky at a low angle, never a grey film.
+        public const float GroundRelief = 1f, GroundSpecular = .3f;
+        public static readonly Vector2 GroundRoughness = new Vector2(.75f, 1f);
         private const int FadedTerrainQueue = 1900, FadedGrassQueue = 1950;
         private Texture2D photoGround;
         private Color photoGroundTint = Color.white;
@@ -50,6 +53,12 @@ namespace FruitTree
             if (meadowMaterial == null) return;
             meadowMaterial.mainTexture = photoGround != null ? photoGround : Texture2D.whiteTexture;
             meadowMaterial.mainTextureScale = Vector2.one * (photoGround != null ? PhotoGroundTiles : 1f);
+            // The photographed lawn's own blades in relief; its map was shot
+            // glossier than a dry meadow, so the roughness is lifted.
+            Texture2D relief = photoGround != null
+                ? Resources.Load<Texture2D>(SurfaceMaps.For("Ground/" + photoGround.name)) : null;
+            if (!SurfaceMaps.Apply(meadowMaterial, relief, GroundRelief, GroundRoughness, GroundSpecular))
+                SurfaceMaps.Clear(meadowMaterial);
             ConfigureFade(meadowMaterial, FadedTerrainQueue);
             if (meadowMaterial.HasProperty("_NeutralVertex"))
                 meadowMaterial.SetFloat("_NeutralVertex", fadeToPhoto ? 1f : 0f);

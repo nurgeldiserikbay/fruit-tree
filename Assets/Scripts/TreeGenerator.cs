@@ -166,15 +166,51 @@ namespace FruitTree
             return LeafTexture.For(speciesId);
         }
 
+        /// <summary>
+        /// The bark photo a species grows: the smooth, banded bark of the stone
+        /// fruit and citrus, or the furrowed bark of apple, pear and pomegranate.
+        /// </summary>
+        public static string BarkPhotoFor(string species) =>
+            species == "cherry" || species == "plum" || species == "peach" || species == "apricot" ||
+            species == "orange" || species == "lemon" || species == "mandarin"
+                ? SmoothBarkPhoto : FurrowedBarkPhoto;
+
+        public const string FurrowedBarkPhoto = "TreeTextures/Bark";
+        public const string SmoothBarkPhoto = "TreeTextures/BarkSmooth";
+
+        // The bark photos are lit brighter than bark under an open sky; this
+        // brings them to the albedo of real bark so the trunk sits in the
+        // same light as the photographed sky and grass.
+        internal static readonly Color PhotoBarkShade = new Color(.86f, .85f, .84f);
+        // Furrows cast real relief; the map's roughness is lifted so bark is
+        // never glossy, only a faint sheen on the smooth ridges at low sun.
+        internal const float BarkRelief = 1f;
+        internal static readonly Vector2 BarkRoughness = new Vector2(.6f, 1f);
+        // Leaves mirror the sky only faintly: most of what a leaf inside the
+        // crown sees is other leaves, which the reflection cannot tell.
+        internal const float LeafRelief = .75f;
+        internal const float LeafSpecular = .35f;
+
         private Material CreateBarkMaterial()
         {
             var barkMaterial = Track(VertexMaterial("Wood", Color.white));
             if (barkMaterial.HasProperty("_PickSpringAmount")) barkMaterial.SetFloat("_PickSpringAmount", 1f);
             if (barkMaterial.HasProperty("_MainTex"))
             {
-                Texture2D barkArt = Resources.Load<Texture2D>("TreeTextures/Bark");
+                string photo = BarkPhotoFor(speciesId);
+                Texture2D barkArt = Resources.Load<Texture2D>(photo);
+                if (barkArt == null)
+                {
+                    photo = FurrowedBarkPhoto;
+                    barkArt = Resources.Load<Texture2D>(photo);
+                }
                 barkMaterial.SetTexture("_MainTex", barkArt != null ? barkArt :
                     Track(BarkTexture.Create()));
+                if (barkArt != null)
+                {
+                    barkMaterial.SetColor("_Color", PhotoBarkShade);
+                    SurfaceMaps.Apply(barkMaterial, photo, BarkRelief, BarkRoughness);
+                }
             }
             return barkMaterial;
         }
@@ -197,6 +233,10 @@ namespace FruitTree
                     leafMaterial.SetTexture("_MainTex", leafArt);
                 if (leafMaterial.HasProperty("_AlphaCutoff"))
                     leafMaterial.SetFloat("_AlphaCutoff", .45f);
+                // Folded, veined leaves that catch the sun on one half and the
+                // sky on their ridges; the map carries each leaf's own gloss.
+                SurfaceMaps.Apply(leafMaterial, LeafTexture.SurfaceFor(speciesId), LeafRelief,
+                    new Vector2(0f, 1f), LeafSpecular);
             }
             return leafMaterial;
         }
@@ -855,7 +895,8 @@ namespace FruitTree
 
         // Soft moss on the upper side of the limbs and round the foot of the
         // trunk, baked once into the wood's vertex colours: no texture or cost.
-        private static readonly Color Moss = new Color(.6f, 1.36f, .34f);
+        // A dull olive over the photographed bark, not a painted green.
+        private static readonly Color Moss = new Color(.74f, 1.1f, .5f);
 
         private static void GrowMoss(Mesh mesh, float crotch)
         {

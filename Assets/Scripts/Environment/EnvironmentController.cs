@@ -90,6 +90,8 @@ namespace FruitTree
             // The real photographed sky, when its pictures are in the build; the painted one otherwise.
             photoSky = skyMaterial != null && skyMaterial.HasProperty("_PhotoOn") && PhotoSky.Available;
             DayCycle.SkyWeightsAt(DayCycle.NowHour, skyWeights);
+            // The sky mirrored in the fruit, leaves, bark and lawn.
+            if (skyRenderer != null) skyReflection = SkyReflection.Create(transform, skyRenderer);
             Shader shader = Shader.Find("FruitTree/VertexLit") ?? LitShader.Find();
             sceneryMaterial = new Material(shader) { name = "Merged Background Landmarks" };
             if (sceneryMaterial.HasProperty("_Wind")) sceneryMaterial.SetFloat("_Wind", 0f);
@@ -244,6 +246,9 @@ namespace FruitTree
         // ------------------------------------------------------------ photographed sky
 
         private bool photoSky;
+        private SkyReflection skyReflection;
+        /// <summary>The probe that mirrors the sky (null without a sky).</summary>
+        public SkyReflection SkyReflection => skyReflection;
         private readonly float[] skyWeights = new float[PhotoSky.HourSkies];
         private float photoReleaseAt;
         private static readonly Vector3[] UpDirection = { Vector3.up };
@@ -435,6 +440,13 @@ namespace FruitTree
                 fog.a = 1f;
                 RenderSettings.fogColor = fog.gamma;
             }
+
+            if (skyReflection != null)
+                skyReflection.Want(new SkyReflection.Look
+                {
+                    HourA = first, HourB = second, Theme = (int)CurrentTheme, Blend = blend,
+                    Overcast = overcast, Mist = mist, Lift = lift, Turn = Turn(sunYaw, a),
+                });
 
             if (Time.realtimeSinceStartup > photoReleaseAt)
             {

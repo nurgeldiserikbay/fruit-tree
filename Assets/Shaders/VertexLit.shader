@@ -13,6 +13,11 @@ Shader "FruitTree/VertexLit"
         _NeutralVertex ("Ignore Vertex Hue", Float) = 0
         _PickSpringAmount ("Springs Back After A Pick", Float) = 0
         _SwayFromAlpha ("Wind Bend From Vertex Alpha", Float) = 0
+        [NoScaleOffset] _SurfaceMap ("Surface Map (normal x, y; roughness in blue)", 2D) = "bump" {}
+        _NormalStrength ("Relief Strength (0: no surface map)", Float) = 0
+        _RoughnessRange ("Roughness From The Map (min, max)", Vector) = (0,1,0,0)
+        _Smoothness ("Smoothness Without A Map", Range(0,1)) = 0.2
+        _Specular ("Sun Highlight And Sky Reflection (0: matte)", Range(0,1)) = 0
         [HideInInspector] _SrcBlend ("Source Blend", Float) = 1
         [HideInInspector] _DstBlend ("Destination Blend", Float) = 0
     }
@@ -39,12 +44,18 @@ Shader "FruitTree/VertexLit"
             // Meadow flowers keep their atlas UVs free: how far each vertex bends
             // in the wind comes from the vertex colour's alpha instead of uv.y.
             float _SwayFromAlpha;
+            float _NormalStrength;
+            float4 _RoughnessRange;
+            float _Smoothness;
+            float _Specular;
             float _SrcBlend;
             float _DstBlend;
         CBUFFER_END
 
         TEXTURE2D(_MainTex);
         SAMPLER(sampler_MainTex);
+        TEXTURE2D(_SurfaceMap);
+        SAMPLER(sampler_SurfaceMap);
 
         // Global from the weather: 0 calm, up to ~3 in a storm. Unset = calm.
         float _WindGust;
@@ -121,6 +132,19 @@ Shader "FruitTree/VertexLit"
                 half fogFactor : TEXCOORD3;
             };
 
+            // Relief without tangents: the surface's own directions of u and v
+            // are found from how position and uv change across the pixel
+            // (Schüler's cotangent frame), so no mesh needs tangents.
+            float3 PerturbNormal(float3 n, float3 dp1, float3 dp2, float2 duv1, float2 duv2, float3 tangentNormal)
+            {
+                float3 dp2perp = cross(dp2, n);
+                float3 dp1perp = cross(n, dp1);
+                float3 t = dp2perp * duv1.x + dp1perp * duv2.x;
+                float3 b = dp2perp * duv1.y + dp1perp * duv2.y;
+                float scale = rsqrt(max(max(dot(t, t), dot(b, b)), 1e-24));
+                return normalize(t * (scale * tangentNormal.x) + b * (scale * tangentNormal.y) + n * tangentNormal.z);
+            }
+
             Varyings vert(Attributes v)
             {
                 Varyings o;
@@ -151,6 +175,23 @@ Shader "FruitTree/VertexLit"
                 float3 toEye = normalize(GetWorldSpaceViewDir(i.positionWS));
                 float3 albedo = tex.rgb * i.color.rgb;
 
+                // The surface map: the bark's plates, the lawn's blades, each
+                // leaf's fold and veins, and how rough the surface is.
+                // (Screen derivatives are taken here, outside any branch.)
+                float3 dp1 = ddx(i.positionWS), dp2 = ddy(i.positionWS);
+                float2 duv1 = ddx(i.uv), duv2 = ddy(i.uv);
+                float perceptualRoughness = 1.0 - _Smoothness;
+                if (_NormalStrength > 0)
+                {
+                    half3 surface = SAMPLE_TEXTURE2D_GRAD(_SurfaceMap, sampler_SurfaceMap, i.uv, duv1, duv2).rgb;
+                    float2 tilt = (surface.rg * 2.0 - 1.0) * _NormalStrength;
+                    n = PerturbNormal(n, dp1, dp2, duv1, duv2, float3(tilt, sqrt(saturate(1.0 - dot(tilt, tilt)))));
+                    perceptualRoughness = lerp(_RoughnessRange.x, _RoughnessRange.y, surface.b);
+                }
+                // A thin leaf seen from behind shows its other side.
+                float3 ns = dot(n, toEye) < 0.0 ? -n : n;
+                float3 dndx = ddx(ns), dndy = ddy(ns);
+
                 Light sun = GetMainLight(TransformWorldToShadowCoord(i.positionWS));
                 float shadow = sun.shadowAttenuation;
                 float facing = dot(n, sun.direction);
@@ -161,10 +202,12 @@ Shader "FruitTree/VertexLit"
                 // shade. Materials keep their old relative brightness.
                 float ambientScale = _AmbientLight / .62;
                 float3 sky = SampleSH(n) * ambientScale;
+                float skySeen = 1.0;
                 #if defined(_SCREEN_SPACE_OCCLUSION)
                 AmbientOcclusionFactor ao = GetScreenSpaceAmbientOcclusion(GetNormalizedScreenSpaceUV(i.positionCS));
                 sky *= ao.indirectAmbientOcclusion;
                 shadow *= ao.directAmbientOcclusion;
+                skySeen = ao.indirectAmbientOcclusion;
                 #endif
 
                 // Leaves: their normals bend out of the crown and the clump, so
@@ -176,12 +219,41 @@ Shader "FruitTree/VertexLit"
                 float3 sunLight = sun.color * direct * shadow;
 
                 float3 extra = 0;
+                if (_Specular > 0)
+                {
+                    // A real highlight and the real sky mirrored, as URP Lit
+                    // gives the fruit (GGX, dielectric F0 0.04).
+                    // Where the relief changes within a pixel, the highlight
+                    // widens instead of sparkling (specular anti-aliasing).
+                    float widen = min((dot(dndx, dndx) + dot(dndy, dndy)) * .5, .18);
+                    float roughness = max(perceptualRoughness * perceptualRoughness, .0078125);
+                    float a2 = saturate(roughness * roughness + widen);
+                    roughness = sqrt(a2);
+                    float3 h = SafeNormalize(sun.direction + toEye);
+                    float nh = saturate(dot(ns, h));
+                    float lh = saturate(dot(sun.direction, h));
+                    float d = nh * nh * (a2 - 1.0) + 1.00001;
+                    float highlight = min(a2 / ((d * d) * max(.1, lh * lh) * (roughness * 4.0 + 2.0)), 64.0);
+                    float3 directSpecular = .04 * highlight * sun.color * saturate(dot(ns, sun.direction)) * shadow;
+                    // In the crown's shade (and in the occlusion) a surface sees
+                    // leaves and branches more than sky.
+                    float occlusion = lerp(.35, 1.0, shadow) * skySeen;
+                    float seenRoughness = sqrt(roughness);
+                    half3 mirrored = GlossyEnvironmentReflection(reflect(-toEye, ns), seenRoughness, occlusion);
+                    float grazing = saturate(1.04 - seenRoughness);
+                    float fresnel = Pow4(1.0 - saturate(dot(ns, toEye)));
+                    float3 reflection = mirrored * lerp(.04, grazing, fresnel) / (a2 + 1.0);
+                    extra += (directSpecular + reflection) * _Specular;
+                }
                 if (leaf > .5)
                 {
-                    // A broad sheen on the sunny side of each clump: glossy
-                    // leaves, one soft patch per clump, never a glint per leaf.
-                    float sheen = pow(saturate(dot(n, normalize(sun.direction + toEye))), 6.0);
-                    extra += (albedo * .5 + float3(.02, .025, .01)) * sheen * .28 * sun.color * shadow;
+                    // Without a real highlight: a broad sheen on the sunny side
+                    // of each clump, one soft patch per clump, never a glint per leaf.
+                    if (_Specular <= 0)
+                    {
+                        float sheen = pow(saturate(dot(n, normalize(sun.direction + toEye))), 6.0);
+                        extra += (albedo * .5 + float3(.02, .025, .01)) * sheen * .28 * sun.color * shadow;
+                    }
                     // With the sun behind the crown, light shines through the
                     // leaves turned away from it. A leaf in the crown's own
                     // shadow still glows a little: light passes through it.
