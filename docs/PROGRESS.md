@@ -44,7 +44,7 @@ The user chose to move to URP, and to use a real HDRI sky (Poly Haven, CC0) whos
      - the sky's light from above, at the horizon and at the zenith;
      - its light as spherical harmonics, normalised so that an even sky of brightness L lights like a flat ambient of L (Unity's own sum comes out 1.88 times too strong).
 
-     It writes a 4096×1152 JPG from 11° below the horizon to the zenith (about 3.8 MB for all nine, BC7 on PC, ASTC 6×6 on Android) and `PhotoSkies.json` with the measurements, into `Resources/Skies`.
+     It writes a 4096×1024 JPG from 11° below the horizon to the zenith (about 3.5 MB for all nine, BC7 on PC, ASTC 6×6 on Android) and `PhotoSkies.json` with the measurements, into `Resources/Skies`. Both sides must be powers of two: at first the skies were 4096×1152, and Unity silently left them uncompressed, 24 MB each in the PC build instead of 5.3. A test now checks that every sky is GPU-compressed.
    - **Sky shader** (`SoftSky`): shows the photographed sky in place of the painted gradient and clouds. It blends the two hour skies nearest the clock, then the overcast and the misty one by the weather. Each photo is turned so its sun stands where the scene's sun is, and the sun disc is drawn there. The far land strip, the fog under the horizon and the rain veil stay.
    - **Light from the photo** (`PhotoSky`, `EnvironmentController.ApplyPhotoSky`): the scene's sky light is the blend of the photos' harmonics, scaled so each hour keeps the brightness the palettes were tuned for, plus a soft bounce from the grass. It is weaker under a clear sky (1.1), so the sun gives the crown real light and shade, and stronger under overcast (1.7), when the sky is all the light there is. A floor on the light reaching upright surfaces keeps night and dusk readable. Unused sky pictures are released after 20 seconds.
    - **Sun and moon** (`DayCycle`): the heights now follow the photos (moon 60°, morning 38°, day 48°, golden hour 10°). The moon and the dusk sun now light the side of the crown the player sees; from behind the tree they left it black.
@@ -55,7 +55,8 @@ The user chose to move to URP, and to use a real HDRI sky (Poly Haven, CC0) whos
    - EditMode 273/273. Eight new tests: every sky baked with its picture and measurements; the sun and moon heights match the photos; the hour skies blend smoothly; an even sky lights like a flat colour; the baked light is strongest from above; the two strongest hour skies are picked; only real mist switches to the misty photo; the sky shader can show a photo.
    - PlayMode 16/16.
    - Look previews at noon, 6:00, 8:00, 19:00, dusk, night, mist, rain, and looking out at the horizon: real clouds and sky colour at every hour, light and shade in the crown at noon, a readable blue moonlit crown at night.
-   - Still to check: APK size and memory on the A51 with 4096-wide skies (ASTC 6×6, up to four loaded at once).
+   - Windows build: 170 MB, the skies 5.3 MB each. The new build runs on the PC.
+   - Still to check: APK size and memory on the A51 with 4096-wide skies (ASTC 6×6, about 2.5 MB each, up to four loaded at once).
 3. [ ] **PBR materials:** photo bark, leaves, fruit, ground and grass with normal and roughness maps (ambientCG, Poly Haven, CC0).
 4. [ ] **Shape and depth:** a gnarled tree with clustered foliage, dense varied grass, and ambient occlusion in the crown.
 5. [ ] **Film polish and phone tiers:** per-mood grading, performance budgets, then the A51 check.

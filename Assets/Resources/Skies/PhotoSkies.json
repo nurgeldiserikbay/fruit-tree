@@ -4,7 +4,7 @@
             "key": "Night",
             "source": "qwantani_moon_noon_puresky",
             "width": 4096,
-            "height": 1152,
+            "height": 1024,
             "scale": 1.1023825407028198,
             "sun": {
                 "x": 5.308082103729248,
@@ -62,7 +62,7 @@
             "key": "FirstLight",
             "source": "qwantani_dusk_2_puresky",
             "width": 4096,
-            "height": 1152,
+            "height": 1024,
             "scale": 9.209513664245605,
             "sun": {
                 "x": 0.0,
@@ -120,7 +120,7 @@
             "key": "Sunrise",
             "source": "citrus_orchard_puresky",
             "width": 4096,
-            "height": 1152,
+            "height": 1024,
             "scale": 6.874477386474609,
             "sun": {
                 "x": 0.0,
@@ -178,7 +178,7 @@
             "key": "Morning",
             "source": "kloofendal_38d_partly_cloudy_puresky",
             "width": 4096,
-            "height": 1152,
+            "height": 1024,
             "scale": 5.358670234680176,
             "sun": {
                 "x": 2.9070792198181152,
@@ -236,7 +236,7 @@
             "key": "Day",
             "source": "kloofendal_48d_partly_cloudy_puresky",
             "width": 4096,
-            "height": 1152,
+            "height": 1024,
             "scale": 4.96743106842041,
             "sun": {
                 "x": 4.482968330383301,
@@ -294,7 +294,7 @@
             "key": "Golden",
             "source": "kloppenheim_06_puresky",
             "width": 4096,
-            "height": 1152,
+            "height": 1024,
             "scale": 6.1688432693481445,
             "sun": {
                 "x": 0.0,
@@ -352,7 +352,7 @@
             "key": "Dusk",
             "source": "belfast_sunset_puresky",
             "width": 4096,
-            "height": 1152,
+            "height": 1024,
             "scale": 24.146631240844727,
             "sun": {
                 "x": 0.0,
@@ -410,7 +410,7 @@
             "key": "Overcast",
             "source": "overcast_soil_puresky",
             "width": 4096,
-            "height": 1152,
+            "height": 1024,
             "scale": 2.9218356609344482,
             "sun": {
                 "x": 0.0,
@@ -468,7 +468,7 @@
             "key": "Mist",
             "source": "kloofendal_misty_morning_puresky",
             "width": 4096,
-            "height": 1152,
+            "height": 1024,
             "scale": 1.8539791107177734,
             "sun": {
                 "x": 0.0,

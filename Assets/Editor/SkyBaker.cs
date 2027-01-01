@@ -431,14 +431,16 @@ namespace FruitTree.Editor
         /// The upper sky from 11.25 degrees below the horizon to the zenith, in
         /// sRGB with the white point at info.scale. Below the horizon each
         /// column keeps the colour of the air just above it (the pure-sky
-        /// sources mirror the sky there).
+        /// sources mirror the sky there). Both sides are powers of two: Unity
+        /// leaves a mipmapped picture of any other size uncompressed (24 MB
+        /// instead of 6 for 4096x1152), so the rows are a little taller than wide.
         /// </summary>
         public static byte[] EncodePanorama(Hdr hdr, float[] sky, PhotoSkyInfo info, out int width, out int height)
         {
             int w = hdr.Width, h = hdr.Height;
-            width = Mathf.Min(MaxWidth, w);
+            width = Mathf.ClosestPowerOfTwo(Mathf.Min(MaxWidth, w));
             float span = 90f - PhotoSky.LowestElevation;
-            height = Mathf.RoundToInt(width * span / 360f);
+            height = PanoramaHeight(width);
             var texture = new Texture2D(width, height, TextureFormat.RGB24, false, false);
             var pixels = new Color32[width * height];
             float inverse = 1f / info.scale;
@@ -460,6 +462,10 @@ namespace FruitTree.Editor
             UnityEngine.Object.DestroyImmediate(texture);
             return jpg;
         }
+
+        /// <summary>Rows of a panorama this wide: square pixels rounded to a power of two (4096 wide: 1024).</summary>
+        public static int PanoramaHeight(int width) =>
+            Mathf.ClosestPowerOfTwo(Mathf.RoundToInt(width * (90f - PhotoSky.LowestElevation) / 360f));
 
         private static byte Encode(float linear) =>
             (byte)Mathf.Clamp(Mathf.RoundToInt(Mathf.LinearToGammaSpace(Mathf.Clamp01(linear)) * 255f), 0, 255);

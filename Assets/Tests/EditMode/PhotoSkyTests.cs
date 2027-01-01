@@ -24,7 +24,12 @@ namespace FruitTree.Tests
                 Assert.IsNotNull(picture, key + " panorama");
                 Assert.AreEqual(info.width, picture.width, key.ToString());
                 float span = 90f - PhotoSky.LowestElevation;
-                Assert.AreEqual(Mathf.RoundToInt(picture.width * span / 360f), picture.height, 1, key + " holds the upper sky only");
+                Assert.AreEqual(Mathf.ClosestPowerOfTwo(Mathf.RoundToInt(picture.width * span / 360f)), picture.height,
+                    key + " holds the upper sky only");
+                // Unity leaves a mipmapped picture uncompressed unless both sides are powers of two.
+                Assert.IsTrue(Mathf.IsPowerOfTwo(picture.width) && Mathf.IsPowerOfTwo(picture.height), key + " power-of-two sides");
+                Assert.IsTrue(UnityEngine.Experimental.Rendering.GraphicsFormatUtility.IsCompressedFormat(picture.format),
+                    key + " is GPU-compressed, not " + picture.format);
                 Assert.AreEqual(TextureWrapMode.Repeat, picture.wrapModeU, key + " wraps all the way round");
                 Assert.AreEqual(TextureWrapMode.Clamp, picture.wrapModeV, key.ToString());
             }
