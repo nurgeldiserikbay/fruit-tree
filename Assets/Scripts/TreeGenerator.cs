@@ -585,21 +585,20 @@ namespace FruitTree
                 speciesId == "lemon" ? .34f : .41f;
             Material appleMaterial = Track(LitMaterial("Fruit " + speciesId,
                 fruitColor, peelGloss));
-            if (appleMaterial.HasProperty("_MainTex"))
             {
                 // Imported artwork takes priority, with the existing lightweight
                 // generated texture as fallback. Resource assets belong to Unity
                 // and must never be destroyed as transient generated objects.
                 Texture2D fruitArt = Resources.Load<Texture2D>(
                     "TreeTextures/Fruit/" + speciesId);
-                appleMaterial.SetTexture("_MainTex", fruitArt != null ? fruitArt :
+                appleMaterial.mainTexture = (fruitArt != null ? fruitArt :
                     Track(AppleSkinTexture.CreateForSpecies(speciesId)));
                 // External fruit art already contains the species hue. Applying
                 // FruitColor again multiplies that color and makes imported
                 // apples, lemons and plums unnaturally dark or oversaturated.
                 // The generated fallback keeps its established colored tint.
-                if (fruitArt != null && appleMaterial.HasProperty("_Color"))
-                    appleMaterial.SetColor("_Color", FruitSpeciesProfile.Get(speciesId).PhotoPeelTint);
+                if (fruitArt != null)
+                    appleMaterial.color = FruitSpeciesProfile.Get(speciesId).PhotoPeelTint;
             }
             // Just three shared skin variants per species: natural color variation
             // without allocating an individual material for every fruit.
@@ -610,8 +609,7 @@ namespace FruitTree
                 var tone = new Material(appleMaterial) { name = "Fruit Skin Variant " + variant };
                 Color tint = variant == 1 ?
                     new Color(1f, .93f, .89f) : new Color(.93f, 1f, .93f);
-                Color baseTint = appleMaterial.HasProperty("_Color")
-                    ? appleMaterial.GetColor("_Color") : fruitColor;
+                Color baseTint = appleMaterial.color;
                 tone.color = new Color(baseTint.r * tint.r,
                     baseTint.g * tint.g, baseTint.b * tint.b, baseTint.a);
                 skins[variant] = Track(tone);
@@ -795,7 +793,7 @@ namespace FruitTree
 
         private static Material VertexMaterial(string label, Color fallback)
         {
-            Shader shader = Shader.Find("FruitTree/VertexLit") ?? Shader.Find("Standard");
+            Shader shader = Shader.Find("FruitTree/VertexLit") ?? LitShader.Find();
             var mat = new Material(shader) { name = label };
             if (mat.HasProperty("_Color")) mat.SetColor("_Color", fallback);
             return mat;
@@ -803,13 +801,10 @@ namespace FruitTree
 
         private static Material LitMaterial(string label, Color color, float smoothness)
         {
-            Shader shader = Shader.Find("Standard");
-            var mat = new Material(shader) { name = label, color = color };
-            // Hundreds of fruit share only three materials and a single mesh.
-            // Standard's instancing path can reduce draw submissions on GLES3.
-            if (shader != null && shader.name == "Standard" && SystemInfo.supportsInstancing)
-                mat.enableInstancing = true;
-            if (mat.HasProperty("_Glossiness")) mat.SetFloat("_Glossiness", smoothness);
+            var mat = LitShader.Create(label, color, smoothness);
+            // Hundreds of fruit share only three materials and a single mesh;
+            // instancing still helps where the SRP batcher is off.
+            if (SystemInfo.supportsInstancing) mat.enableInstancing = true;
             return mat;
         }
 

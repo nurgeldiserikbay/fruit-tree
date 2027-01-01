@@ -47,13 +47,11 @@ namespace FruitTree
                 SystemInfo.graphicsMemorySize);
             QualitySettings.vSyncCount = 0;
             Application.targetFrameRate = ActiveTier == MobilePerformanceTier.Low ? 30 : 60;
-            QualitySettings.antiAliasing = ActiveTier == MobilePerformanceTier.Low ? 0 : 2;
-            // No real-time shadow map on phones. The leaves, wood and ground are
-            // drawn by a shader that never reads it, so the whole crown was drawn
-            // a second time every frame just to darken some fruit; the painted
-            // crown shadow on the grass stays.
-            QualitySettings.shadowDistance = 0f;
-            if (sun != null) sun.shadows = LightShadows.None;
+            // The pipeline tier (RenderTier) sets MSAA and the sun's shadow map;
+            // a phone with little memory draws no extra samples at all.
+            Camera view = Camera.main;
+            if (view != null) view.allowMSAA = ActiveTier != MobilePerformanceTier.Low;
+            if (sun != null) sun.shadows = LightShadows.Soft;
             ApplyRenderScale();
             GraphicsQuality.Changed += ApplyRenderScale;
             Debug.Log("Fruit Tree mobile visual tier: " + ActiveTier +

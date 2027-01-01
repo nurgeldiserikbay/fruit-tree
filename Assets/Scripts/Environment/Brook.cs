@@ -29,7 +29,7 @@ namespace FruitTree
         private void Start()
         {
             var source = Resources.Load<Material>("WaterMaterial");
-            Shader stoneShader = Shader.Find("FruitTree/VertexLit") ?? Shader.Find("Standard");
+            Shader stoneShader = Shader.Find("FruitTree/VertexLit") ?? LitShader.Find();
             if (source == null || stoneShader == null || scenery == null)
             {
                 enabled = false;

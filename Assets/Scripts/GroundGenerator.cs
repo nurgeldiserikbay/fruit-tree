@@ -88,7 +88,7 @@ namespace FruitTree
 
         private void Awake()
         {
-            var shader = Shader.Find("FruitTree/VertexLit") ?? Shader.Find("Standard");
+            var shader = Shader.Find("FruitTree/VertexLit") ?? LitShader.Find();
             var material = new Material(shader) { name = "Meadow" };
             var grassMaterial = new Material(shader) { name = "Grass Blades" };
             if (grassMaterial.HasProperty("_Wind")) grassMaterial.SetFloat("_Wind", .018f);
@@ -201,7 +201,7 @@ namespace FruitTree
                     else DestroyImmediate(part);
                 }
                 var shader = Shader.Find("FruitTree/VertexLit");
-                if (shader == null) shader = Shader.Find("Unlit/Transparent Cutout");
+                if (shader == null) shader = LitShader.Find();
                 if (shader != null)
                 {
                     var material = new Material(shader) { name = "Grass Atlas Material" };
@@ -236,7 +236,7 @@ namespace FruitTree
                 // Use the same fog and sunlight as the terrain. The old
                 // Unlit cards were disconnected from the meadow lighting.
                 var shader = Shader.Find("FruitTree/VertexLit");
-                if (shader == null) shader = Shader.Find("Unlit/Transparent Cutout");
+                if (shader == null) shader = LitShader.Find();
                 if (shader == null) continue;
                 var material = new Material(shader) { name = "Grass Card " + filename };
                 material.mainTexture = texture;

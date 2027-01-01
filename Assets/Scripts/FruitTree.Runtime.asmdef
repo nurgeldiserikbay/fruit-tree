@@ -3,7 +3,9 @@
   "rootNamespace": "FruitTree",
   "references": [
     "Unity.ugui",
-    "Unity.Purchasing"
+    "Unity.Purchasing",
+    "Unity.RenderPipelines.Core.Runtime",
+    "Unity.RenderPipelines.Universal.Runtime"
   ],
   "includePlatforms": [],
   "excludePlatforms": [],

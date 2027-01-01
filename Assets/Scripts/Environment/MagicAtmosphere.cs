@@ -21,6 +21,10 @@ namespace FruitTree
         private static readonly Color DayLeak = new Color(1f, .86f, .6f, 1f);
         private static readonly Color NightLeak = new Color(.55f, .65f, 1f, 1f);
         private static readonly Color Vignette = new Color(.12f, .09f, .05f, 1f);
+        // Light added over the picture reads about twice as strong in linear
+        // HDR light as it did in gamma, and the pipeline now draws a real
+        // sun glow: the shafts and the soft leak from the top keep half.
+        private const float LightFx = .5f;
         private static readonly int MagicId = Shader.PropertyToID("_MagicLook");
         private static readonly int SunDirId = Shader.PropertyToID("_MagicSunDir");
         private static readonly Color ShaftColor = new Color(1f, .9f, .68f, 1f);
@@ -181,7 +185,7 @@ namespace FruitTree
             {
                 Shaft shaft = shafts[i];
                 float breath = .7f + .3f * Mathf.Sin(time * .23f + shaft.Phase);
-                float strength = Level * sun * breath * raysSettled;
+                float strength = Level * sun * breath * raysSettled * LightFx;
                 shaft.Material.SetFloat("_Intensity", strength);
                 shaft.Transform.gameObject.SetActive(strength > .005f);
             }
@@ -199,7 +203,7 @@ namespace FruitTree
                 // Soft light from the top of the view: warm by day, moonlight by night.
                 Color tint = Color.Lerp(NightLeak, DayLeak, daylight);
                 leakMaterial.SetColor("_Color", tint);
-                leakMaterial.SetFloat("_Intensity", Level * Mathf.Lerp(.45f, 1f, sun));
+                leakMaterial.SetFloat("_Intensity", Level * Mathf.Lerp(.45f, 1f, sun) * LightFx);
                 vignetteMaterial.SetFloat("_Intensity", Level);
                 leak.gameObject.SetActive(Level > .005f);
                 vignette.gameObject.SetActive(Level > .005f);
@@ -524,7 +528,7 @@ namespace FruitTree
                 {
                     Material skin = renderer.sharedMaterial;
                     if (skin == null || !skin.name.StartsWith("Fruit") || fruitSkins.ContainsKey(skin)) continue;
-                    float gloss = skin.HasProperty("_Glossiness") ? skin.GetFloat("_Glossiness") : 0f;
+                    float gloss = LitShader.GetSmoothness(skin);
                     fruitSkins[skin] = (skin.color, gloss);
                 }
             foreach (KeyValuePair<Material, (Color color, float gloss)> pair in fruitSkins)
@@ -533,8 +537,7 @@ namespace FruitTree
                 Color juicy = pair.Value.color * Color.Lerp(Color.white, JuicyFruit, Level);
                 juicy.a = pair.Value.color.a;
                 pair.Key.color = juicy;
-                if (pair.Key.HasProperty("_Glossiness"))
-                    pair.Key.SetFloat("_Glossiness", pair.Value.gloss * (1f - .3f * Level));
+                LitShader.SetSmoothness(pair.Key, pair.Value.gloss * (1f - .3f * Level));
             }
         }
     }

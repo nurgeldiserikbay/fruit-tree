@@ -77,7 +77,9 @@ namespace FruitTree
 
         private void ApplyQuality()
         {
-            if (decal != null) decal.enabled = GraphicsQuality.High;
+            // With a shadow map (pipeline tiers High and Medium) the sun casts the
+            // crown's real shadow; the painted one stands in only without it.
+            if (decal != null) decal.enabled = CinematicLight.Wanted == FilmQuality.Off;
         }
 
         private void Rebuild()

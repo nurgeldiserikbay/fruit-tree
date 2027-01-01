@@ -1,16 +1,17 @@
-using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 
 namespace FruitTree
 {
     /// <summary>How much of the film light a phone draws.</summary>
     public enum FilmQuality
     {
-        /// <summary>No extra pass at all (GRAPHICS: LOW).</summary>
+        /// <summary>No post-processing at all (GRAPHICS: LOW).</summary>
         Off,
-        /// <summary>The colour grade alone, in one cheap pass (phones with less memory).</summary>
+        /// <summary>The colour grade alone, in LDR (phones with less memory).</summary>
         Colour,
-        /// <summary>The soft glow and the colour grade.</summary>
+        /// <summary>HDR: the soft glow, the film curve and the colour grade.</summary>
         Full
     }
 
@@ -82,40 +83,39 @@ namespace FruitTree
         }
     }
 
+
     /// <summary>
-    /// Film light over the finished picture, before the menus are drawn. Bright
-    /// sky and a low sun softly glow over the leaves at their edges, as a
-    /// soft-focus filter does on a film camera; shade turns a little cool and
-    /// light a little warm; neon greens calm down; a gentle S-curve gives the
-    /// picture depth. Natural, never sparkly: the glow is added with a screen
-    /// blend, so nothing burns past white, and it is drawn from a quarter-size
-    /// copy, so no single bright pixel flares or flickers.
-    /// Full with GRAPHICS: HIGH on phones with plenty of memory; phones with
-    /// less (Galaxy A51) get the colour alone in one cheap pass; LOW turns it off
-    /// and costs nothing.
+    /// Film light over the finished picture, drawn by the universal pipeline's
+    /// own post-processing from one global volume the game steers. Bright sky
+    /// and a low sun softly glow over the leaves at their edges, as a
+    /// soft-focus filter does on a film camera; the ACES film curve rolls the
+    /// bright sky off gently instead of clipping it; shade turns a little cool
+    /// and light a little warm; neon greens calm down; a gentle contrast gives
+    /// the picture depth. Natural, never sparkly: only real HDR light above
+    /// the threshold glows, and the glow source is clamped, so no single
+    /// bright pixel flares or flickers.
+    /// Full (HDR) with GRAPHICS: HIGH on computers and phones with plenty of
+    /// memory; phones with less (Galaxy A51) get the colour grade alone; LOW
+    /// turns post-processing off and costs nothing.
     /// </summary>
     [RequireComponent(typeof(Camera))]
     public sealed class CinematicLight : MonoBehaviour
     {
         /// <summary>Phones with at least this much memory draw the glow too.</summary>
         public const int FullMemoryMb = 6000;
-        /// <summary>The glow is drawn at a quarter of the view, then halved this many times in all.</summary>
-        public const int GlowLevels = 4;
-        /// <summary>Where glow starts, in linear light, and how softly it fades in.</summary>
-        public const float Threshold = .45f, Knee = .25f;
+        /// <summary>Where the glow starts, in linear HDR light: the sky near the sun, sunlit skins.</summary>
+        public const float Threshold = 1f;
+        /// <summary>The glow never takes more than this from one pixel, so specks never flare.</summary>
+        public const float GlowClamp = 6f;
+        /// <summary>FilmLook.Glow 0..0.45 to the pipeline's bloom intensity.</summary>
+        public const float GlowScale = 1.5f;
+        /// <summary>FilmLook.Contrast 0..0.3 to the pipeline's contrast, -100..100.</summary>
+        public const float ContrastScale = 45f;
+        /// <summary>ACES darkens the mid-tones; this brings them back, in stops.</summary>
+        public const float FilmExposure = .45f;
+        /// <summary>Hue of the greens the grade calms, on the pipeline's 0..1 hue wheel.</summary>
+        public const float GreenHue = .3f;
 
-        public const int PassBright = 0, PassDown = 1, PassUp = 2, PassFilm = 3, PassColour = 4;
-
-        private static readonly int CurveId = Shader.PropertyToID("_Curve");
-        private static readonly int LookId = Shader.PropertyToID("_Look");
-        private static readonly int SpreadId = Shader.PropertyToID("_Spread");
-        private static readonly int ShadeId = Shader.PropertyToID("_Shade");
-        private static readonly int LightId = Shader.PropertyToID("_Light");
-        private static readonly int BloomTexId = Shader.PropertyToID("_BloomTex");
-        private static readonly int BloomBaseId = Shader.PropertyToID("_BloomBase");
-        private static readonly List<RenderTexture> Scratch = new List<RenderTexture>();
-        private static readonly Stack<RenderTexture> Sizes = new Stack<RenderTexture>();
-        private static RenderTextureFormat? glowFormat;
         private static FilmQuality? forced;
 
         public static CinematicLight Instance { get; private set; }
@@ -143,30 +143,106 @@ namespace FruitTree
         /// <summary>The level being drawn now.</summary>
         public FilmQuality Showing { get; private set; }
 
-        private Material material;
+        /// <summary>The grade this camera's volume carries.</summary>
+        public VolumeProfile Profile => profile;
+
+        private Camera view;
+        private Volume volume;
+        private VolumeProfile profile;
         private WeatherController weather;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void StartInGameScene()
         {
             if (FindFirstObjectByType<EnvironmentController>() == null) return;
-            Camera view = Camera.main;
-            if (view != null && view.GetComponent<CinematicLight>() == null)
-                view.gameObject.AddComponent<CinematicLight>();
+            Camera main = Camera.main;
+            if (main != null && main.GetComponent<CinematicLight>() == null)
+                main.gameObject.AddComponent<CinematicLight>();
         }
 
-        /// <summary>A private copy of the film material, or null if the phone cannot draw it.</summary>
-        public static Material CreateMaterial()
+        /// <summary>A fresh profile with every part of the grade the game uses.</summary>
+        public static VolumeProfile CreateProfile()
         {
-            var source = Resources.Load<Material>("CinematicMaterial");
-            if (source == null || source.shader == null || !source.shader.isSupported) return null;
-            return new Material(source) { name = "Cinematic Light", hideFlags = HideFlags.DontSave };
+            var created = ScriptableObject.CreateInstance<VolumeProfile>();
+            created.name = "Film Light";
+            created.hideFlags = HideFlags.DontSave;
+            Bloom bloom = created.Add<Bloom>(true);
+            bloom.threshold.value = Threshold;
+            bloom.clamp.value = GlowClamp;
+            bloom.highQualityFiltering.value = false;
+            bloom.downscale.value = BloomDownscaleMode.Quarter;
+            bloom.maxIterations.value = 5;
+            Tonemapping film = created.Add<Tonemapping>(true);
+            film.mode.value = TonemappingMode.ACES;
+            created.Add<ColorAdjustments>(true);
+            created.Add<ShadowsMidtonesHighlights>(true);
+            ColorCurves curves = created.Add<ColorCurves>();
+            curves.hueVsSat.overrideState = true;
+            return created;
+        }
+
+        /// <summary>Sets the grade for one moment on the profile.</summary>
+        public static void Apply(VolumeProfile target, FilmQuality quality, FilmLook look)
+        {
+            bool hdr = quality == FilmQuality.Full;
+            if (target.TryGet(out Bloom bloom))
+            {
+                bloom.active = hdr;
+                bloom.intensity.value = look.Glow * GlowScale;
+                bloom.scatter.value = Mathf.Lerp(.5f, .85f, look.Spread);
+            }
+            if (target.TryGet(out Tonemapping film))
+                film.active = hdr;
+            if (target.TryGet(out ColorAdjustments colour))
+            {
+                colour.postExposure.value = hdr ? FilmExposure : 0f;
+                colour.contrast.value = look.Contrast * ContrastScale;
+                colour.saturation.value = (look.Saturation - 1f) * 100f;
+            }
+            if (target.TryGet(out ShadowsMidtonesHighlights tints))
+            {
+                tints.shadows.value = new Vector4(look.Shade.r, look.Shade.g, look.Shade.b, 0f);
+                tints.highlights.value = new Vector4(look.Light.r, look.Light.g, look.Light.b, 0f);
+            }
+            if (target.TryGet(out ColorCurves curves))
+                SetGreenCalm(curves, look.GreenCalm);
+        }
+
+        /// <summary>How the grade scales the saturation of one hue (1 = unchanged).</summary>
+        public static float SaturationAt(VolumeProfile target, float hue)
+        {
+            if (!target.TryGet(out ColorCurves curves)) return 1f;
+            return curves.hueVsSat.value.Evaluate(Mathf.Repeat(hue, 1f)) * 2f;
+        }
+
+        // The curve is rebuilt only when the calm changes noticeably, so the
+        // grade's lookup texture is not rebuilt every frame for nothing.
+        private static void SetGreenCalm(ColorCurves curves, float calm)
+        {
+            TextureCurve curve = curves.hueVsSat.value;
+            float wanted = .5f * (1f - Mathf.Clamp01(calm));
+            if (curve.length == 5 && Mathf.Abs(curve[2].value - wanted) < .01f) return;
+            curves.hueVsSat.value = new TextureCurve(new[]
+            {
+                new Keyframe(GreenHue - .16f, .5f),
+                new Keyframe(GreenHue - .07f, Mathf.Lerp(.5f, wanted, .6f)),
+                new Keyframe(GreenHue, wanted),
+                new Keyframe(GreenHue + .08f, Mathf.Lerp(.5f, wanted, .6f)),
+                new Keyframe(GreenHue + .18f, .5f)
+            }, .5f, true, new Vector2(0f, 1f));
         }
 
         private void Awake()
         {
             Instance = this;
-            material = CreateMaterial();
+            view = GetComponent<Camera>();
+            profile = CreateProfile();
+            var holder = new GameObject("Film Light Volume");
+            holder.transform.SetParent(transform, false);
+            volume = holder.AddComponent<Volume>();
+            volume.isGlobal = true;
+            volume.priority = 10f;
+            volume.sharedProfile = profile;
             weather = FindFirstObjectByType<WeatherController>();
             GraphicsQuality.Changed += Refresh;
             Refresh();
@@ -176,109 +252,38 @@ namespace FruitTree
         {
             GraphicsQuality.Changed -= Refresh;
             if (Instance == this) Instance = null;
-            if (material == null) return;
-            if (Application.isPlaying) Destroy(material); else DestroyImmediate(material);
+            if (volume != null) Dispose(volume.gameObject);
+            if (profile != null) Dispose(profile);
+        }
+
+        private static void Dispose(Object thing)
+        {
+            if (Application.isPlaying) Destroy(thing); else DestroyImmediate(thing);
         }
 
         /// <summary>
-        /// Switching off disables the component, so the camera skips the extra
-        /// picture copy entirely rather than passing it through.
+        /// Picks the pipeline tier and turns the camera's post-processing on or
+        /// off, so LOW skips the whole post stack rather than passing it through.
         /// </summary>
         public void Refresh()
         {
-            Showing = material != null ? Wanted : FilmQuality.Off;
-            enabled = Showing != FilmQuality.Off;
+            Showing = Wanted;
+            RenderTier.Apply(Showing);
+            if (view == null) view = GetComponent<Camera>();
+            UniversalAdditionalCameraData data = view.GetUniversalAdditionalCameraData();
+            data.renderPostProcessing = Showing != FilmQuality.Off;
+            data.antialiasing = AntialiasingMode.None;
+            data.renderShadows = true;
+            view.allowHDR = Showing == FilmQuality.Full;
+            if (volume != null) volume.enabled = Showing != FilmQuality.Off;
+            LateUpdate();
         }
 
-        private void OnRenderImage(RenderTexture source, RenderTexture destination)
+        private void LateUpdate()
         {
-            if (material == null || Showing == FilmQuality.Off)
-            {
-                Graphics.Blit(source, destination);
-                return;
-            }
+            if (Showing == FilmQuality.Off || profile == null) return;
             WeatherLook shown = weather != null ? weather.Shown : WeatherLook.For(WeatherKind.Clear);
-            Draw(material, source, destination, Showing, FilmLook.For(DayCycle.Current, shown));
-        }
-
-        /// <summary>Sets the grade on the material.</summary>
-        public static void Apply(Material material, FilmLook look)
-        {
-            material.SetVector(CurveId, new Vector4(Threshold - Knee, Knee * 2f, .25f / Knee, Threshold));
-            material.SetVector(LookId, new Vector4(look.Glow, look.Saturation, look.Contrast, look.GreenCalm));
-            material.SetVector(SpreadId, new Vector4(look.Spread, 0f, 0f, 0f));
-            material.SetColor(ShadeId, look.Shade);
-            material.SetColor(LightId, look.Light);
-        }
-
-        /// <summary>Draws <paramref name="source"/> into <paramref name="destination"/> with the film light.</summary>
-        public static void Draw(Material material, RenderTexture source, RenderTexture destination,
-            FilmQuality quality, FilmLook look)
-        {
-            Apply(material, look);
-            if (quality != FilmQuality.Full)
-            {
-                Graphics.Blit(source, destination, material, PassColour);
-                return;
-            }
-
-            RenderTextureFormat format = GlowFormat;
-            int width = Mathf.Max(1, source.width / 4), height = Mathf.Max(1, source.height / 4);
-            RenderTexture current = Temporary(width, height, format);
-            source.filterMode = FilterMode.Bilinear;
-            Graphics.Blit(source, current, material, PassBright);
-
-            for (int i = 1; i < GlowLevels && width >= 4 && height >= 4; i++)
-            {
-                Sizes.Push(current);
-                width /= 2;
-                height /= 2;
-                RenderTexture smaller = Temporary(width, height, format);
-                Graphics.Blit(current, smaller, material, PassDown);
-                current = smaller;
-            }
-            while (Sizes.Count > 0)
-            {
-                RenderTexture larger = Sizes.Pop();
-                RenderTexture mixed = Temporary(larger.width, larger.height, format);
-                material.SetTexture(BloomBaseId, larger);
-                Graphics.Blit(current, mixed, material, PassUp);
-                current = mixed;
-            }
-
-            material.SetTexture(BloomTexId, current);
-            Graphics.Blit(source, destination, material, PassFilm);
-            material.SetTexture(BloomTexId, null);
-            material.SetTexture(BloomBaseId, null);
-            foreach (RenderTexture texture in Scratch) RenderTexture.ReleaseTemporary(texture);
-            Scratch.Clear();
-        }
-
-        private static RenderTexture Temporary(int width, int height, RenderTextureFormat format)
-        {
-            RenderTexture texture = RenderTexture.GetTemporary(width, height, 0, format, RenderTextureReadWrite.Linear);
-            texture.filterMode = FilterMode.Bilinear;
-            texture.wrapMode = TextureWrapMode.Clamp;
-            Scratch.Add(texture);
-            return texture;
-        }
-
-        // Soft glow tails are dim; 8-bit linear light would band them at night.
-        private static RenderTextureFormat GlowFormat
-        {
-            get
-            {
-                if (glowFormat == null)
-                {
-                    if (SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.RGB111110Float))
-                        glowFormat = RenderTextureFormat.RGB111110Float;
-                    else if (SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.ARGBHalf))
-                        glowFormat = RenderTextureFormat.ARGBHalf;
-                    else
-                        glowFormat = RenderTextureFormat.ARGB32;
-                }
-                return glowFormat.Value;
-            }
+            Apply(profile, Showing, FilmLook.For(DayCycle.Current, shown));
         }
     }
 }

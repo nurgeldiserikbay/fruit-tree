@@ -1,5 +1,7 @@
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 
 namespace FruitTree.Tests
 {
@@ -88,118 +90,95 @@ namespace FruitTree.Tests
         }
 
         [Test]
-        public void TheFilmShaderShipsWithItsFivePasses()
+        public void TheProfileCarriesTheGlowTheFilmCurveAndTheGrade()
         {
-            var material = Resources.Load<Material>("CinematicMaterial");
-            Assert.IsNotNull(material, "a material in Resources keeps the shader in the build");
-            Assert.IsNotNull(material.shader);
-            Assert.AreEqual("Hidden/FruitTree/Cinematic", material.shader.name);
-            Assert.AreEqual(5, material.shader.passCount);
+            VolumeProfile profile = CinematicLight.CreateProfile();
+            try
+            {
+                Assert.IsTrue(profile.TryGet(out Bloom bloom));
+                Assert.IsTrue(profile.TryGet(out Tonemapping film));
+                Assert.AreEqual(TonemappingMode.ACES, film.mode.value, "a film curve rolls the bright sky off");
+                Assert.IsTrue(profile.Has<ColorAdjustments>());
+                Assert.IsTrue(profile.Has<ShadowsMidtonesHighlights>());
+                Assert.IsTrue(profile.Has<ColorCurves>());
+                Assert.GreaterOrEqual(bloom.threshold.value, 1f, "only real HDR light glows");
+                Assert.LessOrEqual(bloom.clamp.value, 10f, "one bright speck can never flare");
+                Assert.IsFalse(bloom.highQualityFiltering.value, "phones keep the cheap filter");
+            }
+            finally { Object.DestroyImmediate(profile); }
         }
 
         [Test]
-        public void TheGradeKeepsBlackGreyAndWhiteAndCalmsNeonGreen()
+        public void FullGlowsInHdrWhileColourOnlyGrades()
         {
-            FilmLook noon = FilmLook.For(DayCycle.LookAt(12f), WeatherLook.For(WeatherKind.Clear));
-            Color black = Centre(Draw(Solid(Color.black), FilmQuality.Colour, noon));
-            Color grey = Centre(Draw(Solid(new Color(.5f, .5f, .5f)), FilmQuality.Colour, noon));
-            Color white = Centre(Draw(Solid(Color.white), FilmQuality.Colour, noon));
-            var neon = new Color(.2f, .85f, .2f);
-            Color green = Centre(Draw(Solid(neon), FilmQuality.Colour, noon));
-            for (int c = 0; c < 3; c++)
+            VolumeProfile profile = CinematicLight.CreateProfile();
+            try
             {
-                Assert.Less(black[c], .03f, "black stays black");
-                Assert.AreEqual(.5f, grey[c], .04f, "mid grey stays put");
-                Assert.Greater(white[c], .93f, "white is not dulled");
-            }
-            Assert.Less(green.g - green.r, neon.g - neon.r - .03f, "neon green calms down");
-            Assert.Greater(green.g, Mathf.Max(green.r, green.b) + .3f, "and is still clearly green");
+                FilmLook noon = FilmLook.For(DayCycle.LookAt(12f), WeatherLook.For(WeatherKind.Clear));
+                CinematicLight.Apply(profile, FilmQuality.Full, noon);
+                profile.TryGet(out Bloom bloom);
+                profile.TryGet(out Tonemapping film);
+                profile.TryGet(out ColorAdjustments colour);
+                Assert.IsTrue(bloom.active);
+                Assert.IsTrue(film.active);
+                Assert.That(bloom.intensity.value, Is.InRange(.2f, .8f), "a soft glow, never blinding");
+                Assert.That(colour.postExposure.value, Is.InRange(0f, 1f));
 
-            FilmLook golden = FilmLook.For(DayCycle.LookAt(19f), WeatherLook.For(WeatherKind.Clear));
-            Color warm = Centre(Draw(Solid(new Color(.85f, .85f, .85f)), FilmQuality.Colour, golden));
-            Assert.Greater(warm.r, warm.b + .05f, "evening light is warm");
+                CinematicLight.Apply(profile, FilmQuality.Colour, noon);
+                Assert.IsFalse(bloom.active, "no glow without HDR (Galaxy A51)");
+                Assert.IsFalse(film.active, "no film curve on an LDR picture");
+                Assert.AreEqual(0f, colour.postExposure.value);
+                Assert.That(colour.contrast.value, Is.InRange(0f, 20f), "a gentle curve");
+                Assert.That(colour.saturation.value, Is.InRange(-25f, 15f), "no neon, no grey mush");
+            }
+            finally { Object.DestroyImmediate(profile); }
         }
 
         [Test]
-        public void GlowSpreadsAroundBrightLightButSingleSpecksNeverFlare()
+        public void TheGradeCalmsNeonGreenAndLeavesRedAndBlueAlone()
         {
-            FilmLook noon = FilmLook.For(DayCycle.LookAt(12f), WeatherLook.For(WeatherKind.Clear));
-            const int size = 128;
-            var square = new Texture2D(size, size, TextureFormat.RGBA32, false, true) { filterMode = FilterMode.Point };
-            var speck = new Texture2D(size, size, TextureFormat.RGBA32, false, true) { filterMode = FilterMode.Point };
-            var pixels = new Color[size * size];
-            for (int y = 56; y < 72; y++)
-                for (int x = 56; x < 72; x++)
-                    pixels[y * size + x] = Color.white;
-            square.SetPixels(pixels);
-            square.Apply();
-            pixels = new Color[size * size];
-            pixels[30 * size + 30] = Color.white;
-            speck.SetPixels(pixels);
-            speck.Apply();
+            VolumeProfile profile = CinematicLight.CreateProfile();
             try
             {
-                Color[] full = Draw(square, FilmQuality.Full, noon);
-                Color[] plain = Draw(square, FilmQuality.Colour, noon);
-                Color near = full[80 * size + 64];
-                Assert.Greater(near.g, plain[80 * size + 64].g + .02f, "light spreads past the bright edge");
-                Assert.Less(full[4 * size + 4].g, .05f, "the far corner stays dark");
-                Assert.Greater(full[64 * size + 64].g, .93f);
+                FilmLook noon = FilmLook.For(DayCycle.LookAt(12f), WeatherLook.For(WeatherKind.Clear));
+                CinematicLight.Apply(profile, FilmQuality.Full, noon);
+                float green = CinematicLight.SaturationAt(profile, CinematicLight.GreenHue);
+                Assert.Less(green, .9f, "neon green calms down");
+                Assert.Greater(green, .6f, "and is still clearly green");
+                Assert.AreEqual(1f, CinematicLight.SaturationAt(profile, 0f), .02f, "red apples keep their colour");
+                Assert.AreEqual(1f, CinematicLight.SaturationAt(profile, .62f), .02f, "blue sky keeps its colour");
 
-                Color[] one = Draw(speck, FilmQuality.Full, noon);
-                for (int i = 0; i < one.Length; i++)
-                {
-                    if (i == 30 * size + 30) continue;
-                    Assert.Less(one[i].g, .03f, "one bright pixel makes no halo");
-                }
+                profile.TryGet(out ShadowsMidtonesHighlights tints);
+                FilmLook golden = FilmLook.For(DayCycle.LookAt(19f), WeatherLook.For(WeatherKind.Clear));
+                CinematicLight.Apply(profile, FilmQuality.Full, golden);
+                Assert.Greater(tints.highlights.value.x, tints.highlights.value.z, "evening light is warm");
+                Assert.Greater(tints.shadows.value.z, tints.shadows.value.x, "evening shade is cool");
             }
-            finally
-            {
-                Object.DestroyImmediate(square);
-                Object.DestroyImmediate(speck);
-            }
+            finally { Object.DestroyImmediate(profile); }
         }
 
-        private static Texture2D Solid(Color colour)
+        [Test]
+        public void EachFilmLevelHasItsOwnPipelineTier()
         {
-            var texture = new Texture2D(16, 16, TextureFormat.RGBA32, false, true) { filterMode = FilterMode.Point };
-            var pixels = new Color[16 * 16];
-            for (int i = 0; i < pixels.Length; i++) pixels[i] = colour;
-            texture.SetPixels(pixels);
-            texture.Apply();
-            return texture;
-        }
-
-        private static Color Centre(Color[] pixels) => pixels[pixels.Length / 2 + 8];
-
-        private static Color[] Draw(Texture2D picture, FilmQuality quality, FilmLook look)
-        {
-            Material material = CinematicLight.CreateMaterial();
-            if (material == null) Assert.Ignore("no GPU here to draw the film light");
-            int width = picture.width, height = picture.height;
-            var source = new RenderTexture(width, height, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear);
-            var target = new RenderTexture(width, height, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear);
-            var read = new Texture2D(width, height, TextureFormat.RGBA32, false, true);
-            try
-            {
-                Graphics.Blit(picture, source);
-                CinematicLight.Draw(material, source, target, quality, look);
-                RenderTexture.active = target;
-                read.ReadPixels(new Rect(0, 0, width, height), 0, 0);
-                read.Apply();
-                return read.GetPixels();
-            }
-            finally
-            {
-                RenderTexture.active = null;
-                source.Release();
-                target.Release();
-                Object.DestroyImmediate(source);
-                Object.DestroyImmediate(target);
-                Object.DestroyImmediate(read);
-                Object.DestroyImmediate(material);
-                if (picture.width == 16) Object.DestroyImmediate(picture);
-            }
+            Assert.AreEqual(RenderTier.High, RenderTier.For(FilmQuality.Full));
+            Assert.AreEqual(RenderTier.Medium, RenderTier.For(FilmQuality.Colour));
+            Assert.AreEqual(RenderTier.Low, RenderTier.For(FilmQuality.Off));
+            var high = RenderTier.Load(FilmQuality.Full) as UniversalRenderPipelineAsset;
+            var medium = RenderTier.Load(FilmQuality.Colour) as UniversalRenderPipelineAsset;
+            var low = RenderTier.Load(FilmQuality.Off) as UniversalRenderPipelineAsset;
+            Assert.IsNotNull(high);
+            Assert.IsNotNull(medium);
+            Assert.IsNotNull(low);
+            Assert.IsTrue(high.supportsHDR, "High glows in HDR");
+            Assert.IsTrue(high.supportsMainLightShadows);
+            Assert.IsTrue(high.supportsSoftShadows, "soft sun shadows on computers and big phones");
+            Assert.IsFalse(medium.supportsHDR, "the A51 grades in LDR");
+            Assert.IsTrue(medium.supportsMainLightShadows, "the A51 still gets the crown's shadow");
+            Assert.IsFalse(medium.supportsSoftShadows, "but hard and cheap");
+            Assert.LessOrEqual(medium.mainLightShadowmapResolution, 1024);
+            Assert.IsFalse(low.supportsMainLightShadows, "LOW draws no shadow map");
+            Assert.IsFalse(low.supportsHDR);
+            Assert.AreSame(high, GraphicsSettings.defaultRenderPipeline, "computers start on High");
         }
     }
 }

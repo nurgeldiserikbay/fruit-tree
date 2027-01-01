@@ -3,7 +3,9 @@
   "rootNamespace": "FruitTree.Tests",
   "references": [
     "FruitTree.Runtime",
-    "Unity.ugui"
+    "Unity.ugui",
+    "Unity.RenderPipelines.Core.Runtime",
+    "Unity.RenderPipelines.Universal.Runtime"
   ],
   "includePlatforms": [
     "Editor"

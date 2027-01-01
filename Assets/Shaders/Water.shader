@@ -15,18 +15,19 @@ Shader "FruitTree/Water"
         Cull Off
         Pass
         {
-            Tags { "LightMode"="ForwardBase" }
             CGPROGRAM
             #pragma vertex vert
             #pragma fragment frag
             #pragma multi_compile_fog
             #include "UnityCG.cginc"
-            #include "Lighting.cginc"
             fixed4 _ShallowColor;
             fixed4 _DeepColor;
             float _Flow;
             float _GroundFade;
             float3 _WeatherDim;
+            // The universal pipeline's sun, set for every camera.
+            float4 _MainLightPosition;
+            half4 _MainLightColor;
             struct appdata
             {
                 float4 vertex : POSITION;
@@ -65,8 +66,8 @@ Shader "FruitTree/Water"
                 fixed4 body = lerp(_ShallowColor, _DeepColor, depth);
                 // The horizon colour stands in for the reflected sky and trees.
                 float3 color = lerp(body.rgb, unity_FogColor.rgb * .85, fresnel);
-                float3 h = normalize(normalize(_WorldSpaceLightPos0.xyz) + view);
-                color += pow(saturate(dot(n, h)), 140.0) * _LightColor0.rgb * .9;
+                float3 h = normalize(normalize(_MainLightPosition.xyz) + view);
+                color += pow(saturate(dot(n, h)), 140.0) * _MainLightColor.rgb * .9;
                 color += smoothstep(.78, 1.0, across) * .08;
                 color *= 1.0 - _WeatherDim;
                 float alpha = lerp(body.a, _DeepColor.a, depth) * (1.0 - smoothstep(.86, 1.0, across));

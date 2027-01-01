@@ -1,5 +1,45 @@
 # Fruit Tree development state
 
+## Toward hyperrealism: URP and an HDRI sky (branch `urp-realism`, started 2027-01-01)
+
+The user wants the game to move toward hyperrealism, in the spirit of RDR2, as far as a phone allows. They said the tree does not match the sky at all, and the grass and the rest do not look good. The reason: every material lights itself with its own constants, unrelated to the sky photo. There are no real shadows, the colour is in gamma space with no HDR or tonemapping, the branches are straight spokes, and the lawn reads as a carpet.
+
+The user chose to move to URP, and to use a real HDRI sky (Poly Haven, CC0) whose light also lights the tree and the grass. The work happens on a branch, so `main` stays releasable for Play testing. After each step there is a Windows build (`Fruit Tree/Build Windows (PC preview)`) for looking at it on the computer. The A51 gets a lighter version.
+
+1. [x] **Foundation:**
+   - the URP package, pipeline assets for HIGH and LOW, and linear colour space;
+   - every shader ported (the lit ones with real sun shadows and sky ambient);
+   - `Standard` and `Unlit` lookups replaced;
+   - the film light rebuilt as URP post-processing (bloom, tonemapping, grade) driven by the same `FilmLook`;
+   - tests green, with the look roughly as before.
+
+   What was done:
+   - **Package and setup:** URP 17.6.0. The editor menu `Fruit Tree/Rendering/Set Up URP` (`UrpSetup`) makes three pipeline assets in `Resources/Rendering`, one per film level:
+     - **High** (PC and strong phones): HDR, MSAA 2×, soft shadows 2048 in two cascades to 20 m;
+     - **Medium** (the A51): no HDR, MSAA 2×, hard shadows 1024 to 14 m;
+     - **Low:** no HDR and no shadows.
+
+     Quality levels 0–1 use Low, 2 Medium, 3–5 High. The colour space is linear.
+   - **Shaders:** `VertexLit` and `Wildlife` are rewritten in URP HLSL with the same property names:
+     - **Light:** they take the real sun shadow (soft on High), light from the sky (spherical harmonics) and screen-space occlusion.
+     - **Extra passes:** each also has shadow-caster, depth and depth-normals passes.
+     - **Colour:** vertex colours are converted to linear.
+     - **Normals:** zero-length normals fall back to up; before that fix they turned the grass tufts black.
+
+     `Moment` and `Water` were adapted. Glow, Rain, CrownShadow and SoftSky stay unlit, which URP draws as they are. The old `Cinematic` image-effect shader is gone.
+   - **Materials:** `LitShader` finds URP Lit (Standard outside URP) and sets its colour, texture, smoothness and emission. It uses `mainTexture`/`color`, because Lit's hidden `_MainTex`/`_Color` do nothing, and setting them left the fruit white. `LitReference.mat` (same GUID as the old `StandardReference`) keeps URP Lit in builds.
+   - **Film light:** `CinematicLight` now drives a global URP Volume from the same `FilmLook`: Full has ACES tonemapping and soft bloom, and every level gets the colour grade, contrast, saturation, shadows/highlights and the green-calming hue curve. `RenderTier.Apply` switches the pipeline asset with the film level.
+   - **Sky light:** ambient light is trilight, tinted by the mood's zenith and grass, at 0.76 of the old strength, so the sun's shadows read. Shadow strength follows the weather, from 0.35 in fog to 1 in clear sun. The painted crown shadow shows only when there is no shadow map. The light leak and shafts are halved, because in linear HDR they glared.
+   Verified:
+   - EditMode 265/265. The shader tests were replaced with tests for the Volume profile, HDR glow on Full only, the green curve, and each film level's own pipeline asset.
+   - PlayMode 16/16.
+   - Look previews: the crown and the branches cast real dappled shadows on the grass, and the fruit is red again. Dawn and evening are darker and moodier, and the night is deep blue.
+   - Still to fix in the next steps: the painted sky, the saturated carpet grass, bright plastic fruit and sparse leaf cards.
+2. [ ] **HDRI sky:** a real sky panorama per mood, with ambient light and reflections from it, the sun's direction and colour matched to the photo, and the ground blending into its horizon.
+3. [ ] **PBR materials:** photo bark, leaves, fruit, ground and grass with normal and roughness maps (ambientCG, Poly Haven, CC0).
+4. [ ] **Shape and depth:** a gnarled tree with clustered foliage, dense varied grass, and ambient occlusion in the crown.
+5. [ ] **Film polish and phone tiers:** per-mood grading, performance budgets, then the A51 check.
+
 ## Realistic sparrows (2027-01-01)
 
 - [x] The user asked for the sparrows to be realistic too, and to try the build on the Samsung. The three sparrows hopping on the grass were brown low-poly blobs: an eight-sided body, a six-sided head, one triangle for the bill and one for the tail, with no eyes, wings or legs.

@@ -187,14 +187,22 @@ namespace FruitTree.Editor
                 errors.Add("Foliage shader reference material is missing");
             if (AssetDatabase.LoadAssetAtPath<Material>("Assets/Resources/SoftSkyReference.mat") == null)
                 errors.Add("Sky shader reference material is missing");
-            // Fruit materials use Shader.Find("Standard"). Without a referencing
-            // asset the shader is stripped from players and fruit creation fails.
-            var standardReference = AssetDatabase.LoadAssetAtPath<Material>(
-                "Assets/Resources/StandardReference.mat");
-            if (standardReference == null || standardReference.shader == null ||
-                standardReference.shader.name != "Standard" ||
-                !standardReference.enableInstancing)
-                errors.Add("Fruit Standard shader reference material is missing or invalid");
+            // Fruit, soil and drops use Shader.Find(LitShader.Universal). Without a
+            // referencing asset the shader is stripped from players and fruit
+            // creation fails.
+            var litReference = AssetDatabase.LoadAssetAtPath<Material>(
+                "Assets/Resources/LitReference.mat");
+            if (litReference == null || litReference.shader == null ||
+                litReference.shader.name != LitShader.Universal ||
+                !litReference.enableInstancing)
+                errors.Add("Fruit Lit shader reference material is missing or invalid");
+            foreach (string tier in new[] { RenderTier.High, RenderTier.Medium, RenderTier.Low })
+                if (Resources.Load<UnityEngine.Rendering.RenderPipelineAsset>(tier) == null)
+                    errors.Add("Render pipeline tier is missing: " + tier);
+            if (UnityEngine.Rendering.GraphicsSettings.defaultRenderPipeline == null)
+                errors.Add("No default render pipeline: run Fruit Tree/Rendering/Set Up URP");
+            if (PlayerSettings.colorSpace != ColorSpace.Linear)
+                errors.Add("The universal pipeline look needs linear colour");
 
             bool foundBuildScene = false;
             foreach (var entry in EditorBuildSettings.scenes)

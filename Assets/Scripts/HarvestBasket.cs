@@ -301,7 +301,7 @@ namespace FruitTree
         {
             visual = new GameObject("Basket").transform;
             visual.SetParent(transform, false);
-            Shader shader = Shader.Find("FruitTree/VertexLit") ?? Shader.Find("Standard");
+            Shader shader = Shader.Find("FruitTree/VertexLit") ?? LitShader.Find();
             var wicker = Own(new Material(shader) { name = "Wicker" });
             if (wicker.HasProperty("_MainTex")) wicker.SetTexture("_MainTex", Own(WickerTexture()));
             if (wicker.HasProperty("_AmbientLight")) wicker.SetFloat("_AmbientLight", .62f);

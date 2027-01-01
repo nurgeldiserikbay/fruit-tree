@@ -575,18 +575,13 @@ namespace FruitTree.Garden
             Mesh mesh = Own(CreateSoilMesh());
             soil.AddComponent<MeshFilter>().sharedMesh = mesh;
             var renderer = soil.AddComponent<MeshRenderer>();
-            soilMaterial = Own(new Material(Shader.Find("Standard")) { name = "Garden Soil", color = DrySoil });
+            soilMaterial = Own(LitShader.Create("Garden Soil", DrySoil, .08f));
             soilMaterial.mainTexture = Own(CreateSoilTexture());
             renderer.sharedMaterial = soilMaterial;
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            dropMaterial = Own(new Material(Shader.Find("Standard")) { name = "Water Drop", color = DropColor });
-            if (dropMaterial.HasProperty("_Glossiness")) dropMaterial.SetFloat("_Glossiness", .9f);
-            moteMaterial = Own(new Material(Shader.Find("Standard")) { name = "Sun Mote", color = MoteColor });
-            if (moteMaterial.HasProperty("_EmissionColor"))
-            {
-                moteMaterial.EnableKeyword("_EMISSION");
-                moteMaterial.SetColor("_EmissionColor", MoteColor * .8f);
-            }
+            dropMaterial = Own(LitShader.Create("Water Drop", DropColor, .9f));
+            moteMaterial = Own(LitShader.Create("Sun Mote", MoteColor, .5f));
+            LitShader.SetEmission(moteMaterial, MoteColor * .8f);
             for (int i = 0; i < Drops; i++)
             {
                 var drop = GameObject.CreatePrimitive(PrimitiveType.Sphere);
@@ -719,8 +714,7 @@ namespace FruitTree.Garden
         {
             if (soilMaterial == null) return;
             soilMaterial.color = Color.Lerp(DrySoil, WetSoil, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(moisture * 1.3f)));
-            if (soilMaterial.HasProperty("_Glossiness"))
-                soilMaterial.SetFloat("_Glossiness", Mathf.Lerp(.08f, .42f, moisture));
+            LitShader.SetSmoothness(soilMaterial, Mathf.Lerp(.08f, .42f, moisture));
         }
 
         /// <summary>A small round bed of soil, slightly raised, with a soft uneven edge.</summary>

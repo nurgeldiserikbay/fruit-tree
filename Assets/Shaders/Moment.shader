@@ -41,7 +41,11 @@ Shader "FruitTree/Moment"
                 v2f o;
                 o.pos = UnityObjectToClipPos(v.vertex);
                 o.uv = v.uv;
-                o.color = v.color * _Color;
+                o.color = v.color;
+                #if !defined(UNITY_COLORSPACE_GAMMA)
+                o.color.rgb = GammaToLinearSpace(v.color.rgb);
+                #endif
+                o.color *= _Color;
                 return o;
             }
             fixed4 frag(v2f i) : SV_Target

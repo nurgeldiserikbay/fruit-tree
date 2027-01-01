@@ -87,7 +87,7 @@ namespace FruitTree
                 skyMaterial = new Material(skyRenderer.sharedMaterial) { name = "Runtime Theme Sky" };
                 skyRenderer.sharedMaterial = skyMaterial;
             }
-            Shader shader = Shader.Find("FruitTree/VertexLit") ?? Shader.Find("Standard");
+            Shader shader = Shader.Find("FruitTree/VertexLit") ?? LitShader.Find();
             sceneryMaterial = new Material(shader) { name = "Merged Background Landmarks" };
             if (sceneryMaterial.HasProperty("_Wind")) sceneryMaterial.SetFloat("_Wind", 0f);
             if (sceneryMaterial.HasProperty("_AmbientLight"))
@@ -201,14 +201,17 @@ namespace FruitTree
             CurrentLight = light;
             if (skyMaterial != null && skyMaterial.HasProperty("_WeatherTint"))
                 skyMaterial.SetColor("_WeatherTint", light);
-            // Trees and ground use an unlit-style shader that ignores the sun, so
-            // they get the weather as a global. Zero (the unset default) changes nothing.
+            // Water and the effects ignore the sun, so they get the weather as a
+            // global. Zero (the unset default) changes nothing. Everything lit
+            // by the sun and the sky gets the same tint through the light itself.
             Color surface = Color.Lerp(Color.white, light, .85f);
             Shader.SetGlobalVector(WeatherDimId,
                 new Vector4(1f - surface.r, 1f - surface.g, 1f - surface.b, 0f));
             if (sun != null)
             {
-                sun.color = palette.sun;
+                sun.color = palette.sun * surface;
+                // Clear sun casts crisp shadows; cloud and rain all but wash them out.
+                sun.shadowStrength = ShadowStrength(weatherSun);
                 sun.intensity = palette.sunIntensity * (weatherSun * daySun + weatherFlash * 1.2f);
                 Vector3 toSun = -sun.transform.forward;
                 Shader.SetGlobalVector(SkySunId,
@@ -226,7 +229,45 @@ namespace FruitTree
             ApplyFogRange();
             Color ambient = palette.ambient * light;
             ambient.a = palette.ambient.a;
-            RenderSettings.ambientLight = ambient;
+            ApplySkyLight(ambient, palette.zenith, palette.grass);
+        }
+
+        /// <summary>
+        /// How strong the sky's light is against the palettes' flat ambient colour.
+        /// Ambient colours are sRGB, so this .76 leaves a little over half the light.
+        /// </summary>
+        public const float SkyLight = .76f;
+
+        /// <summary>Shadow darkness for the weather's sunlight: crisp in clear sun, faint under cloud.</summary>
+        public static float ShadowStrength(float weatherSun) =>
+            Mathf.Lerp(.35f, 1f, Mathf.Clamp01((weatherSun - .4f) / .7f));
+
+        /// <summary>
+        /// Sky light from three directions: the blue of the sky from above, the
+        /// horizon's colour from the sides and a dim green bounce off the meadow
+        /// from below, so a crown is lighter on top and darker underneath. The
+        /// pipeline turns them into the spherical-harmonic ambient every lit
+        /// shader reads.
+        /// </summary>
+        public static void ApplySkyLight(Color ambient, Color zenith, Color grass)
+        {
+            // Outdoors the open sky gives a third to a half of what the sun does,
+            // so shade reads as shade. The palettes were tuned for flat light.
+            ambient *= SkyLight;
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+            Color sky = ambient * Color.Lerp(Color.white, Hue(zenith), .35f) * 1.12f;
+            Color ground = ambient * Color.Lerp(Color.white, Hue(grass), .5f) * .5f;
+            sky.a = ground.a = ambient.a;
+            RenderSettings.ambientSkyColor = sky;
+            RenderSettings.ambientEquatorColor = ambient;
+            RenderSettings.ambientGroundColor = ground;
+        }
+
+        // A colour's hue at the brightness of mid grey, so a tint shifts colour only.
+        private static Color Hue(Color color)
+        {
+            float luma = .299f * color.r + .587f * color.g + .114f * color.b;
+            return luma <= .001f ? Color.white : new Color(color.r / luma, color.g / luma, color.b / luma, 1f);
         }
 
         /// <summary>How overcast the painted sky is for the weather's sunlight: 0 clear, 1 rain and storm.</summary>
