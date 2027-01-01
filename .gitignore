@@ -13,3 +13,5 @@
 *.apk
 *.aab
 .utmp/
+# HDR sources for the photo-sky baker (large; see Assets/Editor/SkyBaker.cs)
+SkySources/

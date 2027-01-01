@@ -71,20 +71,51 @@ namespace FruitTree
         // sunrise the sun is low behind the tree, so the crown glows against
         // a bright sky; by day it is high behind the player and lights the
         // fruit; in the evening it is low on the right, with long shadows;
-        // at night the moon stands high behind the tree.
+        // at night the moon stands high on the right, raking across the side
+        // of the crown the player sees (from behind the tree it left that
+        // side black).
+        // The heights follow the photographed skies (PhotoSky), so the sun
+        // and the moon drawn in the sky stand where the light comes from: the
+        // moon at 60 degrees, the morning sun at 38 and the day's at 48.
         private static readonly Vector2[] SunAngles =
         {
-            new Vector2(38f, -125f),  // night: the moon
-            new Vector2(38f, -125f),  // 4:30
+            new Vector2(60f, -50f),   // night: the moon
+            new Vector2(60f, -50f),   // 4:30
             new Vector2(6f, 172f),    // first light
             new Vector2(14f, 168f),   // sunrise, behind the tree
-            new Vector2(30f, -150f),  // morning
-            new Vector2(43f, -32f),   // day
-            new Vector2(40f, -40f),   // 17:30
-            new Vector2(13f, -80f),   // golden hour, from the right
-            new Vector2(4f, -95f),    // dusk
-            new Vector2(38f, -125f),  // 21:30
+            new Vector2(38f, -150f),  // morning
+            new Vector2(48f, -32f),   // day
+            new Vector2(46f, -40f),   // 17:30
+            new Vector2(10f, -80f),   // golden hour, from the right
+            new Vector2(4f, -70f),    // dusk, the last light across the crown
+            new Vector2(60f, -50f),   // 21:30
         };
+
+        // The photographed sky of each key hour.
+        private static readonly SkyKey[] Skies =
+        {
+            SkyKey.Night, SkyKey.Night, SkyKey.FirstLight, SkyKey.Sunrise, SkyKey.Morning,
+            SkyKey.Day, SkyKey.Day, SkyKey.Golden, SkyKey.Dusk, SkyKey.Night,
+        };
+
+        /// <summary>How much of each hour sky (PhotoSky.HourSkies of them) shows at an hour; they sum to 1.</summary>
+        public static void SkyWeightsAt(float hour, float[] weights)
+        {
+            Array.Clear(weights, 0, weights.Length);
+            hour = Mathf.Repeat(hour, 24f);
+            int count = Hours.Length;
+            for (int i = 0; i < count; i++)
+            {
+                float start = Hours[i];
+                float end = i + 1 < count ? Hours[i + 1] : 24f + Hours[0];
+                if (hour < start || hour >= end) continue;
+                float t = Mathf.SmoothStep(0f, 1f, (hour - start) / (end - start));
+                weights[(int)Skies[i]] += 1f - t;
+                weights[(int)Skies[(i + 1) % count]] += t;
+                return;
+            }
+            weights[(int)Skies[0]] = 1f;
+        }
 
         /// <summary>The sun's pitch and yaw at any hour, eased between the key hours.</summary>
         public static Vector2 SunAt(float hour)
@@ -175,6 +206,8 @@ namespace FruitTree
         private Color appliedTint = Color.clear;
         private float appliedSun = -1f, appliedFog = -1f, swarmYaw = float.NaN;
         private Vector2 shownSunAngles, appliedSunAngles = new Vector2(-999f, -999f);
+        private readonly float[] shownSky = new float[PhotoSky.HourSkies], targetSky = new float[PhotoSky.HourSkies],
+            appliedSky = new float[PhotoSky.HourSkies];
         private float? appliedOverride;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -219,6 +252,7 @@ namespace FruitTree
             appliedOverride = OverrideHour;
             shown = LookAt(NowHour);
             shownSunAngles = SunAt(NowHour);
+            SkyWeightsAt(NowHour, shownSky);
             Apply(true);
         }
 
@@ -234,6 +268,10 @@ namespace FruitTree
             float glide = 1f - Mathf.Exp(-Time.unscaledDeltaTime / BlendSeconds * 3f);
             shownSunAngles = jump ? sunTarget : new Vector2(Mathf.Lerp(shownSunAngles.x, sunTarget.x, glide),
                 Mathf.LerpAngle(shownSunAngles.y, sunTarget.y, glide));
+            // The photographed skies dissolve into one another at the same pace.
+            SkyWeightsAt(NowHour, targetSky);
+            for (int i = 0; i < shownSky.Length; i++)
+                shownSky[i] = jump ? targetSky[i] : Mathf.Lerp(shownSky[i], targetSky[i], glide);
             Apply(jump);
         }
 
@@ -256,10 +294,12 @@ namespace FruitTree
         private void Apply(bool force)
         {
             Current = shown;
-            if (environment != null && (force || Changed() || SunMoved()))
+            if (environment != null && (force || Changed() || SunMoved() || SkyMoved()))
             {
                 appliedSunAngles = shownSunAngles;
                 environment.SetSunAngles(shownSunAngles);
+                Array.Copy(shownSky, appliedSky, shownSky.Length);
+                environment.SetSkyWeights(shownSky);
                 appliedTint = shown.Tint;
                 appliedSun = shown.SunScale;
                 appliedFog = shown.FogScale;
@@ -275,6 +315,13 @@ namespace FruitTree
                 fireflyMaterial.SetFloat("_Intensity", fireflies);
             }
             UpdateCrickets(shown.Crickets * (1f - rain * .7f));
+        }
+
+        private bool SkyMoved()
+        {
+            for (int i = 0; i < shownSky.Length; i++)
+                if (Mathf.Abs(shownSky[i] - appliedSky[i]) > .002f) return true;
+            return false;
         }
 
         private bool SunMoved() =>

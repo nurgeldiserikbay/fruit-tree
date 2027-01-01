@@ -87,6 +87,9 @@ namespace FruitTree
                 skyMaterial = new Material(skyRenderer.sharedMaterial) { name = "Runtime Theme Sky" };
                 skyRenderer.sharedMaterial = skyMaterial;
             }
+            // The real photographed sky, when its pictures are in the build; the painted one otherwise.
+            photoSky = skyMaterial != null && skyMaterial.HasProperty("_PhotoOn") && PhotoSky.Available;
+            DayCycle.SkyWeightsAt(DayCycle.NowHour, skyWeights);
             Shader shader = Shader.Find("FruitTree/VertexLit") ?? LitShader.Find();
             sceneryMaterial = new Material(shader) { name = "Merged Background Landmarks" };
             if (sceneryMaterial.HasProperty("_Wind")) sceneryMaterial.SetFloat("_Wind", 0f);
@@ -217,20 +220,241 @@ namespace FruitTree
                 Shader.SetGlobalVector(SkySunId,
                     new Vector4(toSun.x, toSun.y, toSun.z, Mathf.Clamp01(weatherSun * daySun)));
             }
+            // Duller weather brings more, greyer clouds.
+            if (skyMaterial != null && skyMaterial.HasProperty("_Overcast"))
+                skyMaterial.SetFloat("_Overcast", Overcast(weatherSun));
+            Color ambient = palette.ambient * light;
+            ambient.a = palette.ambient.a;
+            if (photoSky)
+            {
+                ApplyPhotoSky(palette, light, ambient);
+                ApplyFogRange();
+                return;
+            }
             // The distance dissolves into the painted backdrop's mist.
             Color fog = palette.mist * light;
             RenderSettings.fogColor = VeiledFog(fog, light, weatherVeil);
             // Mist and rain hide the far distance of the sky as well.
             if (skyMaterial != null && skyMaterial.HasProperty("_WeatherVeil"))
                 skyMaterial.SetFloat("_WeatherVeil", weatherVeil);
-            // Duller weather brings more, greyer clouds.
-            if (skyMaterial != null && skyMaterial.HasProperty("_Overcast"))
-                skyMaterial.SetFloat("_Overcast", Overcast(weatherSun));
             ApplyFogRange();
-            Color ambient = palette.ambient * light;
-            ambient.a = palette.ambient.a;
             ApplySkyLight(ambient, palette.zenith, palette.grass);
         }
+
+        // ------------------------------------------------------------ photographed sky
+
+        private bool photoSky;
+        private readonly float[] skyWeights = new float[PhotoSky.HourSkies];
+        private float photoReleaseAt;
+        private static readonly Vector3[] UpDirection = { Vector3.up };
+        private static readonly Color[] upLight = new Color[1];
+        private static readonly int PhotoOnId = Shader.PropertyToID("_PhotoOn");
+        private static readonly int PhotoAId = Shader.PropertyToID("_PhotoA");
+        private static readonly int PhotoBId = Shader.PropertyToID("_PhotoB");
+        private static readonly int PhotoOId = Shader.PropertyToID("_PhotoO");
+        private static readonly int PhotoMId = Shader.PropertyToID("_PhotoM");
+        private static readonly int PhotoMixId = Shader.PropertyToID("_PhotoMix");
+        private static readonly int PhotoTurnId = Shader.PropertyToID("_PhotoTurn");
+        private static readonly int PhotoTintAId = Shader.PropertyToID("_PhotoTintA");
+        private static readonly int PhotoTintBId = Shader.PropertyToID("_PhotoTintB");
+        private static readonly int PhotoTintOId = Shader.PropertyToID("_PhotoTintO");
+        private static readonly int PhotoTintMId = Shader.PropertyToID("_PhotoTintM");
+        private static readonly int PhotoHorizonId = Shader.PropertyToID("_PhotoHorizon");
+        private static readonly int PhotoSunId = Shader.PropertyToID("_PhotoSun");
+        private static readonly int WeatherVeilId = Shader.PropertyToID("_WeatherVeil");
+
+        /// <summary>The sky shows a real photograph (and lights the scene from it).</summary>
+        public bool PhotoSkyShown => photoSky;
+
+        /// <summary>How much of each hour sky shows (from the day cycle; PhotoSky.HourSkies values).</summary>
+        public void SetSkyWeights(float[] weights)
+        {
+            Array.Copy(weights, skyWeights, Mathf.Min(weights.Length, skyWeights.Length));
+        }
+
+        /// <summary>How bright the photographed sky looks against the light it gives (1: exactly as measured).</summary>
+        public const float PhotoSkyBrightness = 1f;
+        /// <summary>
+        /// How strongly the photographed sky lights the scene (the spherical-harmonic
+        /// ambient) under a clear sky. Kept low so the sun, several times stronger
+        /// than the sky on a fine day, gives the crown real light and shade.
+        /// </summary>
+        public const float PhotoSkyLight = 1.1f;
+        /// <summary>
+        /// The same under a full overcast: with no sun, the sky is all the light
+        /// there is, and the eye opens up to it.
+        /// </summary>
+        public const float OvercastSkyLight = 1.7f;
+        /// <summary>How much of the grass colour the ground bounces back up (real grass is dark and soft-coloured).</summary>
+        public const float GrassBounce = .6f;
+        /// <summary>How much of the grass colour's saturation the bounce keeps.</summary>
+        public const float GrassBounceColour = .6f;
+        /// <summary>The least sky light on an upright surface (linear), so night and storm stay readable.</summary>
+        public const float MinSideLight = .15f;
+        /// <summary>The misty photograph is shown paler than measured: mist is bright air.</summary>
+        public const float MistBrightness = 1.3f;
+        /// <summary>
+        /// How much of the fog comes from the photographed horizon (the rest is
+        /// the theme's land mist, the colour at the foot of its far strip). Kept
+        /// small: the bright horizon air turned the ground's far edge into a pale band.
+        /// </summary>
+        public const float FogFromSky = .1f;
+        /// <summary>How far the sky was last lifted towards the floor (1: not at all).</summary>
+        public float ShownSkyLift { get; private set; } = 1f;
+        private static readonly Vector3[] SideDirections =
+            { Vector3.forward, Vector3.right, Vector3.back, Vector3.left };
+        private static readonly Color[] sideLight = new Color[4];
+        /// <summary>The drawn sun disc's brightness per unit of sunlight (glows under the film bloom).</summary>
+        public const float SunDiscBrightness = 24f;
+
+        /// <summary>How much of the sky turns to the overcast photograph: the painted sky's overcast.</summary>
+        public static float PhotoOvercast(float weatherSun) => Overcast(weatherSun);
+
+        /// <summary>How much of the sky turns to the misty photograph: only real mist (a thick veil).</summary>
+        public static float PhotoMist(float veil) => Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.35f, .7f, veil));
+
+        /// <summary>The two hour skies that show most, and how far the second is blended in.</summary>
+        public static void StrongestTwo(float[] weights, out int first, out int second, out float blend)
+        {
+            first = (int)SkyKey.Day;
+            second = -1;
+            float a = 0f, b = 0f;
+            for (int i = 0; i < weights.Length; i++)
+            {
+                float w = weights[i];
+                if (w > a) { b = a; second = first; a = w; first = i; }
+                else if (w > b) { b = w; second = i; }
+            }
+            if (a <= 0f) { first = (int)SkyKey.Day; a = 1f; }
+            if (second < 0 || b <= 0f) { second = first; b = 0f; }
+            blend = b / (a + b);
+        }
+
+        // Luminance of an sRGB colour once linear, as the lit shaders see it.
+        private static float LinearLuminance(Color c)
+        {
+            Color l = c.linear;
+            return .2126f * l.r + .7152f * l.g + .0722f * l.b;
+        }
+
+        /// <summary>
+        /// Gain from a photograph's HDR units to the scene's: the photograph's
+        /// own sky light on flat ground comes out at the ambient level the
+        /// palettes were tuned for, so the hours keep their brightness while
+        /// the colour and the direction of the light come from the real sky.
+        /// </summary>
+        private static float PhotoGain(PhotoSkyInfo info, float ambientLuminance)
+        {
+            float skyUp = PhotoSkyInfo.Luminance(info.skyUp);
+            return skyUp > 1e-6f ? Mathf.PI * ambientLuminance / skyUp : 0f;
+        }
+
+        private void ApplyPhotoSky(Palette palette, Color light, Color ambient)
+        {
+            StrongestTwo(skyWeights, out int first, out int second, out float blend);
+            var keyA = (SkyKey)first;
+            var keyB = (SkyKey)second;
+            float mist = PhotoMist(weatherVeil);
+            float overcast = PhotoOvercast(weatherSun);
+            PhotoSkyInfo a = PhotoSky.Get(keyA), b = PhotoSky.Get(keyB);
+            PhotoSkyInfo o = PhotoSky.Get(SkyKey.Overcast), m = PhotoSky.Get(SkyKey.Mist);
+
+            // The clear skies carry the light of their own hour in clear weather; overcast and mist the light of now.
+            Color clear = WeatherLook.For(WeatherKind.Clear).Tint;
+            float ambientA = LinearLuminance(palette.ambient * CombineLight(clear, DayCycle.LookAt(PhotoSky.HourOf(keyA)).Tint) * SkyLight);
+            float ambientB = LinearLuminance(palette.ambient * CombineLight(clear, DayCycle.LookAt(PhotoSky.HourOf(keyB)).Tint) * SkyLight);
+            float ambientNow = LinearLuminance(ambient * SkyLight);
+            float gainA = PhotoGain(a, ambientA), gainB = PhotoGain(b, ambientB);
+            float gainO = PhotoGain(o, ambientNow), gainM = PhotoGain(m, ambientNow);
+            // Overcast and mist take the hour's colour (warm at sunset, blue at night).
+            Color hour = Hue(light.linear);
+
+            float wA = (1f - blend) * (1f - overcast) * (1f - mist);
+            float wB = blend * (1f - overcast) * (1f - mist);
+            float wO = overcast * (1f - mist);
+            float wM = mist;
+
+            // Each photograph turned so its sun stands at the scene's sun.
+            Vector3 toSun = sun != null ? -sun.transform.forward : new Vector3(.45f, .5f, .7f).normalized;
+            float sunYaw = Mathf.Atan2(toSun.x, toSun.z) * Mathf.Rad2Deg;
+
+            // The sky lights the scene: its photographed light, plus the
+            // meadow's bounce from below (grass colour in the sun and the sky).
+            UnityEngine.Rendering.SphericalHarmonicsL2 sh = PhotoSky.Harmonics(a, Color.white * (gainA * wA));
+            sh = PhotoSky.Add(sh, PhotoSky.Harmonics(b, Color.white), Color.white * (gainB * wB));
+            sh = PhotoSky.Add(sh, PhotoSky.Harmonics(o, Color.white), hour * (gainO * wO));
+            sh = PhotoSky.Add(sh, PhotoSky.Harmonics(m, Color.white), hour * (gainM * wM));
+            sh.Evaluate(UpDirection, upLight);
+            Color sunOnGround = sun != null ? sun.color.linear * (sun.intensity * Mathf.Max(0f, toSun.y) * .85f) : Color.black;
+            Color bounce = GrassAlbedo(palette.grass) * (sunOnGround + upLight[0]);
+            sh = PhotoSky.Add(sh, PhotoSky.GroundUnit, bounce);
+            sh *= Mathf.Lerp(PhotoSkyLight, OvercastSkyLight, Mathf.Max(overcast, mist));
+            // Night, dusk and storm keep the crown readable, as the eye adapts:
+            // the whole sky (its light and its look) is lifted to a floor.
+            sh.Evaluate(SideDirections, sideLight);
+            float side = 0f;
+            foreach (Color c in sideLight) side += .2126f * c.r + .7152f * c.g + .0722f * c.b;
+            side /= sideLight.Length;
+            float lift = side > 1e-5f ? Mathf.Clamp(MinSideLight / side, 1f, 6f) : 1f;
+            sh *= lift;
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Skybox;
+            RenderSettings.ambientProbe = sh;
+            ShownSkyLift = lift;
+
+            if (skyMaterial != null)
+            {
+                skyMaterial.SetFloat(PhotoOnId, 1f);
+                skyMaterial.SetTexture(PhotoAId, PhotoSky.Texture(keyA));
+                skyMaterial.SetTexture(PhotoBId, PhotoSky.Texture(keyB));
+                skyMaterial.SetTexture(PhotoOId, PhotoSky.Texture(SkyKey.Overcast));
+                skyMaterial.SetTexture(PhotoMId, PhotoSky.Texture(SkyKey.Mist));
+                skyMaterial.SetVector(PhotoMixId, new Vector4(blend, overcast, mist, PhotoSky.LowestElevation));
+                skyMaterial.SetVector(PhotoTurnId, new Vector4(Turn(sunYaw, a), Turn(sunYaw, b), Turn(sunYaw, o), Turn(sunYaw, m)));
+                float shown = PhotoSkyBrightness * lift;
+                skyMaterial.SetVector(PhotoTintAId, Vector4.one * (gainA * a.scale * shown));
+                skyMaterial.SetVector(PhotoTintBId, Vector4.one * (gainB * b.scale * shown));
+                skyMaterial.SetVector(PhotoTintOId, (Vector4)(hour * (gainO * o.scale * shown)));
+                skyMaterial.SetVector(PhotoTintMId, (Vector4)(hour * (gainM * m.scale * shown * MistBrightness)));
+                Vector3 air = a.horizon * (gainA * wA) + b.horizon * (gainB * wB) +
+                    Vector3.Scale(o.horizon * (gainO * wO) + m.horizon * (gainM * wM * MistBrightness),
+                        new Vector3(hour.r, hour.g, hour.b));
+                air *= shown;
+                skyMaterial.SetVector(PhotoHorizonId, new Vector4(air.x, air.y, air.z, 0f));
+                // Only a photograph with a clear disc shows the sun; behind cloud it stays hidden.
+                float disc = (a.sun.sqrMagnitude > 0f ? wA : 0f) + (b.sun.sqrMagnitude > 0f ? wB : 0f);
+                Color sunLight = sun != null ? sun.color.linear * (sun.intensity * SunDiscBrightness * disc) : Color.black;
+                skyMaterial.SetVector(PhotoSunId, (Vector4)sunLight);
+                // The misty photograph already is the mist; the veil stays for rain.
+                skyMaterial.SetFloat(WeatherVeilId, weatherVeil * (1f - mist));
+
+                // The far ground melts into the theme's land mist (the colour at the
+                // foot of its far strip), touched by the sky's air; in mist, all air.
+                Color landMist = (palette.mist * light).linear * lift;
+                Color skyAir = new Color(air.x, air.y, air.z, 1f);
+                Color fog = Color.Lerp(landMist, skyAir, Mathf.Max(FogFromSky, mist));
+                fog.a = 1f;
+                RenderSettings.fogColor = fog.gamma;
+            }
+
+            if (Time.realtimeSinceStartup > photoReleaseAt)
+            {
+                photoReleaseAt = Time.realtimeSinceStartup + 10f;
+                PhotoSky.ReleaseUnused(20f, keyA, keyB, SkyKey.Overcast, SkyKey.Mist);
+            }
+        }
+
+        /// <summary>The meadow's reflectance for bounce light: the painted grass colour, darker and softer.</summary>
+        public static Color GrassAlbedo(Color grass)
+        {
+            Color l = grass.linear;
+            float y = .2126f * l.r + .7152f * l.g + .0722f * l.b;
+            Color c = Color.Lerp(new Color(y, y, y), l, GrassBounceColour) * GrassBounce;
+            c.a = 1f;
+            return c;
+        }
+
+        // The photograph's turn (in whole turns) that puts its sun at the scene's sun.
+        private static float Turn(float sunYaw, PhotoSkyInfo info) => (sunYaw - info.sunAzimuth) / 360f;
 
         /// <summary>
         /// How strong the sky's light is against the palettes' flat ambient colour.

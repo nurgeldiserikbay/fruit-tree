@@ -35,7 +35,27 @@ The user chose to move to URP, and to use a real HDRI sky (Poly Haven, CC0) whos
    - PlayMode 16/16.
    - Look previews: the crown and the branches cast real dappled shadows on the grass, and the fruit is red again. Dawn and evening are darker and moodier, and the night is deep blue.
    - Still to fix in the next steps: the painted sky, the saturated carpet grass, bright plastic fruit and sparse leaf cards.
-2. [ ] **HDRI sky:** a real sky panorama per mood, with ambient light and reflections from it, the sun's direction and colour matched to the photo, and the ground blending into its horizon.
+2. [x] **HDRI sky:** a real sky panorama per mood, with ambient light from it, the sun's direction and colour matched to the photo, and the ground blending into its horizon. (Reflections from it are left for step 3, when the materials get their gloss.)
+
+   What was done:
+   - **Nine photographed skies** (Poly Haven, CC0): night with the moon, first light, sunrise, morning, day, golden hour, dusk, overcast and mist. The 4k HDR sources stay outside the project (`SkySources/`, ignored by git).
+   - **Baker** (`Fruit Tree/Sky/Bake Photo Skies`, `SkyBaker`): reads each HDR and measures it:
+     - the sun (or moon): direction, disc and colour, from the brightest patch against the ring around it;
+     - the sky's light from above, at the horizon and at the zenith;
+     - its light as spherical harmonics, normalised so that an even sky of brightness L lights like a flat ambient of L (Unity's own sum comes out 1.88 times too strong).
+
+     It writes a 4096×1152 JPG from 11° below the horizon to the zenith (about 3.8 MB for all nine, BC7 on PC, ASTC 6×6 on Android) and `PhotoSkies.json` with the measurements, into `Resources/Skies`.
+   - **Sky shader** (`SoftSky`): shows the photographed sky in place of the painted gradient and clouds. It blends the two hour skies nearest the clock, then the overcast and the misty one by the weather. Each photo is turned so its sun stands where the scene's sun is, and the sun disc is drawn there. The far land strip, the fog under the horizon and the rain veil stay.
+   - **Light from the photo** (`PhotoSky`, `EnvironmentController.ApplyPhotoSky`): the scene's sky light is the blend of the photos' harmonics, scaled so each hour keeps the brightness the palettes were tuned for, plus a soft bounce from the grass. It is weaker under a clear sky (1.1), so the sun gives the crown real light and shade, and stronger under overcast (1.7), when the sky is all the light there is. A floor on the light reaching upright surfaces keeps night and dusk readable. Unused sky pictures are released after 20 seconds.
+   - **Sun and moon** (`DayCycle`): the heights now follow the photos (moon 60°, morning 38°, day 48°, golden hour 10°). The moon and the dusk sun now light the side of the crown the player sees; from behind the tree they left it black.
+   - **Fog:** the far ground melts into the theme's land mist with only a touch of the sky's air, so no pale band shows where the ground meets the far land.
+   - **Tests and previews:** the test and preview scripts now back up and restore the saves in `LocalLow/TheLightCome/Fruit Tree`. The PC build and the editor share that folder, and the tests were overwriting it.
+
+   Verified:
+   - EditMode 273/273. Eight new tests: every sky baked with its picture and measurements; the sun and moon heights match the photos; the hour skies blend smoothly; an even sky lights like a flat colour; the baked light is strongest from above; the two strongest hour skies are picked; only real mist switches to the misty photo; the sky shader can show a photo.
+   - PlayMode 16/16.
+   - Look previews at noon, 6:00, 8:00, 19:00, dusk, night, mist, rain, and looking out at the horizon: real clouds and sky colour at every hour, light and shade in the crown at noon, a readable blue moonlit crown at night.
+   - Still to check: APK size and memory on the A51 with 4096-wide skies (ASTC 6×6, up to four loaded at once).
 3. [ ] **PBR materials:** photo bark, leaves, fruit, ground and grass with normal and roughness maps (ambientCG, Poly Haven, CC0).
 4. [ ] **Shape and depth:** a gnarled tree with clustered foliage, dense varied grass, and ambient occlusion in the crown.
 5. [ ] **Film polish and phone tiers:** per-mood grading, performance budgets, then the A51 check.

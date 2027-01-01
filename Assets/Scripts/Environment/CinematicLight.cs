@@ -274,6 +274,9 @@ namespace FruitTree
             data.renderPostProcessing = Showing != FilmQuality.Off;
             data.antialiasing = AntialiasingMode.None;
             data.renderShadows = true;
+            // A whisper of noise on the final image, so the photographed
+            // sky's soft gradients show no bands.
+            data.dithering = Showing != FilmQuality.Off;
             view.allowHDR = Showing == FilmQuality.Full;
             if (volume != null) volume.enabled = Showing != FilmQuality.Off;
             LateUpdate();

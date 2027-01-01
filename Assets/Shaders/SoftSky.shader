@@ -45,6 +45,24 @@ Shader "FruitTree/SoftSky"
         _BackdropBand ("Strip: foot, height, copies, turn", Vector) = (-0.05,0.18,4,0)
         _BackdropLook ("Strip: air far, air near, mist at the foot", Vector) = (0.22,0.06,0.2,0)
         _BackdropTint ("Strip Tint", Color) = (1,1,1,1)
+        // A real photographed sky (Poly Haven pure-sky HDRIs, CC0) in place
+        // of the gradient and the painted clouds: two skies of the hour
+        // blended, then overcast and mist laid over by the weather. Each
+        // panorama holds the sky from 11.25 degrees below the horizon to the
+        // zenith and is turned so its sun stands where the scene's sun is.
+        _PhotoOn ("Photo Sky", Range(0,1)) = 0
+        [NoScaleOffset] _PhotoA ("Photo Sky (hour)", 2D) = "black" {}
+        [NoScaleOffset] _PhotoB ("Photo Sky (next hour)", 2D) = "black" {}
+        [NoScaleOffset] _PhotoO ("Photo Sky (overcast)", 2D) = "black" {}
+        [NoScaleOffset] _PhotoM ("Photo Sky (mist)", 2D) = "black" {}
+        _PhotoMix ("Photo: next hour, overcast, mist, lowest elevation", Vector) = (0,0,0,-11.25)
+        _PhotoTurn ("Photo turn in turns: hour, next, overcast, mist", Vector) = (0,0,0,0)
+        _PhotoTintA ("Photo light (hour)", Vector) = (1,1,1,0)
+        _PhotoTintB ("Photo light (next hour)", Vector) = (1,1,1,0)
+        _PhotoTintO ("Photo light (overcast)", Vector) = (1,1,1,0)
+        _PhotoTintM ("Photo light (mist)", Vector) = (1,1,1,0)
+        _PhotoHorizon ("Photo air at the horizon", Vector) = (.7,.75,.8,0)
+        _PhotoSun ("Sun disc light", Vector) = (0,0,0,0)
     }
     SubShader
     {
@@ -80,6 +98,10 @@ Shader "FruitTree/SoftSky"
             float _BackdropOn;
             sampler2D _Backdrop;
             float4 _BackdropBand, _BackdropLook, _BackdropTint;
+            float _PhotoOn;
+            sampler2D _PhotoA, _PhotoB, _PhotoO, _PhotoM;
+            float4 _PhotoMix, _PhotoTurn, _PhotoTintA, _PhotoTintB, _PhotoTintO, _PhotoTintM;
+            float4 _PhotoHorizon, _PhotoSun;
             // Global from the scenery: the direction towards the sun, and in w
             // how strongly it shines (weather and hour). Unset (zero) falls back
             // to a sun high on one side.
@@ -326,6 +348,40 @@ Shader "FruitTree/SoftSky"
             // The realistic strip of far land: lit by the hour and the weather,
             // its far top taking on more of the air than its near foot, which
             // dissolves into the mist the fogged ground ends in.
+            float3 PhotoTap(sampler2D tex, float azimuth, float v, float turn, float2 dx, float2 dy)
+            {
+                return tex2Dgrad(tex, float2(frac(azimuth - turn + .5), v), dx, dy).rgb;
+            }
+
+            // The photographed sky in this direction, in the scene's light
+            // (the tints carry each panorama's white point, the hour and the
+            // weather), with the sun's disc where the scene's sun stands.
+            float3 PhotoSky(float3 dir, float3 sunDir)
+            {
+                // Azimuth in turns, clockwise from +Z like a Unity yaw.
+                float azimuth = atan2(dir.x, dir.z) * (0.5 / UNITY_PI);
+                float elevation = asin(clamp(dir.y, -1.0, 1.0)) * (180.0 / UNITY_PI);
+                float v = saturate((elevation - _PhotoMix.w) / (90.0 - _PhotoMix.w));
+                // Mip level from whichever azimuth is continuous here, so the
+                // jump behind the view leaves no seam.
+                float other = frac(azimuth + 1.0);
+                float2 ga = float2(ddx(azimuth), ddy(azimuth));
+                float2 gb = float2(ddx(other), ddy(other));
+                if (abs(gb.x) + abs(gb.y) < abs(ga.x) + abs(ga.y)) ga = gb;
+                float2 dx = float2(ga.x, ddx(v)), dy = float2(ga.y, ddy(v));
+                float3 sky = PhotoTap(_PhotoA, azimuth, v, _PhotoTurn.x, dx, dy) * _PhotoTintA.rgb;
+                if (_PhotoMix.x > .002)
+                    sky = lerp(sky, PhotoTap(_PhotoB, azimuth, v, _PhotoTurn.y, dx, dy) * _PhotoTintB.rgb, _PhotoMix.x);
+                if (_PhotoMix.y > .002)
+                    sky = lerp(sky, PhotoTap(_PhotoO, azimuth, v, _PhotoTurn.z, dx, dy) * _PhotoTintO.rgb, _PhotoMix.y);
+                if (_PhotoMix.z > .002)
+                    sky = lerp(sky, PhotoTap(_PhotoM, azimuth, v, _PhotoTurn.w, dx, dy) * _PhotoTintM.rgb, _PhotoMix.z);
+                // The disc (about half a degree across) was taken out of the
+                // photograph; it is drawn here, exactly where the light comes from.
+                sky += _PhotoSun.rgb * smoothstep(.99994, .99998, dot(dir, sunDir));
+                return sky;
+            }
+
             float3 PaintStrip(float3 sky, float y, float u, float3 light, float3 air)
             {
                 float v = (y - _BackdropBand.x) / _BackdropBand.y;
@@ -418,18 +474,27 @@ Shader "FruitTree/SoftSky"
                 float3 sunDir = sunSet > .25 ? normalize(_SkySunDir.xyz) : normalize(float3(.45, .5, .7));
                 float sunAmount = sunSet > .25 ? saturate(_SkySunDir.w) : 1.0;
 
-                // Pale air along the horizon rising quickly into clear blue.
-                float up = saturate(y);
-                float rise = 1.0 - pow(1.0 - up, 3.2);
-                float3 sky = lerp(_Horizon.rgb, _Zenith.rgb, rise);
-                // A thin, soft glow right on the horizon.
-                float horizonBand = exp2(-abs(y) * 30.0);
-                sky = lerp(sky, lerp(_Horizon.rgb, float3(1, 1, 1), .25), saturate(horizonBand * _HazeStrength * .5));
-                // The sun's side of the sky is a little warmer and brighter.
-                float towardSun = saturate(dot(dir, sunDir));
-                sky += float3(1.0, .86, .62) * (pow(towardSun, 8.0) * .07 + pow(towardSun, 64.0) * .1) *
-                    sunAmount * sunAmount * (1.0 - .8 * _Overcast);
-                sky *= light;
+                bool photo = _PhotoOn > .5;
+                float3 sky;
+                if (photo)
+                {
+                    sky = PhotoSky(dir, sunDir);
+                }
+                else
+                {
+                    // Pale air along the horizon rising quickly into clear blue.
+                    float up = saturate(y);
+                    float rise = 1.0 - pow(1.0 - up, 3.2);
+                    sky = lerp(_Horizon.rgb, _Zenith.rgb, rise);
+                    // A thin, soft glow right on the horizon.
+                    float horizonBand = exp2(-abs(y) * 30.0);
+                    sky = lerp(sky, lerp(_Horizon.rgb, float3(1, 1, 1), .25), saturate(horizonBand * _HazeStrength * .5));
+                    // The sun's side of the sky is a little warmer and brighter.
+                    float towardSun = saturate(dot(dir, sunDir));
+                    sky += float3(1.0, .86, .62) * (pow(towardSun, 8.0) * .07 + pow(towardSun, 64.0) * .1) *
+                        sunAmount * sunAmount * (1.0 - .8 * _Overcast);
+                    sky *= light;
+                }
 
                 if (_Painted > .5)
                 {
@@ -439,33 +504,38 @@ Shader "FruitTree/SoftSky"
                     // > 0: the sun lies towards growing u; 1: looking straight towards it.
                     float sideToSun = sin(turn);
                     float facingSun = cos(turn);
-                    float3 air = _Horizon.rgb * light;
+                    // The air the far land fades into: the photograph's own horizon when there is one.
+                    float3 air = photo ? _PhotoHorizon.rgb : _Horizon.rgb * light;
 
-                    if (_CloudBank.x > 0.0 && y > _CloudBank.w - .01 && y < _CloudBank.w + _CloudBank.x * 1.05)
-                        sky = CloudBank(sky, u, y, sideToSun, facingSun, light, air);
+                    // The painted clouds only belong to the painted sky.
+                    if (!photo)
+                    {
+                        if (_CloudBank.x > 0.0 && y > _CloudBank.w - .01 && y < _CloudBank.w + _CloudBank.x * 1.05)
+                            sky = CloudBank(sky, u, y, sideToSun, facingSun, light, air);
 
-                    // Fair-weather clouds on a flat layer overhead, drifting
-                    // slowly: crisp painted shapes, their sunward edges lit and
-                    // thick middles a soft blue-grey, gone near the horizon.
-                    float2 plane = dir.xz / max(y + .3, .02);
-                    float2 uv = plane * _Clouds.z + _Time.y * _Clouds.w * float2(1.0, .35);
-                    uv += (tex2D(_PaintNoise, uv * .37 + .21).rg - .5) * .22;
-                    float body = tex2D(_PaintNoise, uv).r;
-                    float density = body * .62 + tex2D(_PaintNoise, uv * 2.1 + .37).g * .26 +
-                        tex2D(_PaintNoise, uv * 4.7 + .71).r * .12;
-                    float sunward = tex2D(_PaintNoise, uv + normalize(sunDir.xz + 1e-4) * .045).r;
-                    float start = 1.0 - saturate(_Clouds.x + _Overcast * .4);
-                    float cloud = smoothstep(start, start + _Clouds.y, density) * smoothstep(.02, .12, y);
-                    float thick = smoothstep(start + .04, start + .32, density);
-                    float3 cloudColor = lerp(_CloudLit.rgb, _CloudShade.rgb, thick * .55);
-                    cloudColor = lerp(cloudColor * .95, cloudColor * 1.04 + .02, saturate(.5 + (body - sunward) * 6.0));
-                    // Thin edges take on the sky; the body is solid paint.
-                    cloudColor = lerp(sky / max(light, .001), cloudColor,
-                        smoothstep(start, start + _Clouds.y * 2.5, density) * .3 + .7);
-                    cloudColor = lerp(cloudColor, _CloudShade.rgb * .95, _Overcast * .5);
-                    // Low clouds pale into the distance.
-                    cloudColor = lerp(cloudColor, _Horizon.rgb, (1.0 - smoothstep(.02, .25, y)) * .35);
-                    sky = lerp(sky, cloudColor * light, cloud);
+                        // Fair-weather clouds on a flat layer overhead, drifting
+                        // slowly: crisp painted shapes, their sunward edges lit and
+                        // thick middles a soft blue-grey, gone near the horizon.
+                        float2 plane = dir.xz / max(y + .3, .02);
+                        float2 uv = plane * _Clouds.z + _Time.y * _Clouds.w * float2(1.0, .35);
+                        uv += (tex2D(_PaintNoise, uv * .37 + .21).rg - .5) * .22;
+                        float body = tex2D(_PaintNoise, uv).r;
+                        float density = body * .62 + tex2D(_PaintNoise, uv * 2.1 + .37).g * .26 +
+                            tex2D(_PaintNoise, uv * 4.7 + .71).r * .12;
+                        float sunward = tex2D(_PaintNoise, uv + normalize(sunDir.xz + 1e-4) * .045).r;
+                        float start = 1.0 - saturate(_Clouds.x + _Overcast * .4);
+                        float cloud = smoothstep(start, start + _Clouds.y, density) * smoothstep(.02, .12, y);
+                        float thick = smoothstep(start + .04, start + .32, density);
+                        float3 cloudColor = lerp(_CloudLit.rgb, _CloudShade.rgb, thick * .55);
+                        cloudColor = lerp(cloudColor * .95, cloudColor * 1.04 + .02, saturate(.5 + (body - sunward) * 6.0));
+                        // Thin edges take on the sky; the body is solid paint.
+                        cloudColor = lerp(sky / max(light, .001), cloudColor,
+                            smoothstep(start, start + _Clouds.y * 2.5, density) * .3 + .7);
+                        cloudColor = lerp(cloudColor, _CloudShade.rgb * .95, _Overcast * .5);
+                        // Low clouds pale into the distance.
+                        cloudColor = lerp(cloudColor, _Horizon.rgb, (1.0 - smoothstep(.02, .25, y)) * .35);
+                        sky = lerp(sky, cloudColor * light, cloud);
+                    }
 
                     // Below the horizon the sky becomes the scene's mist, so
                     // the fogged 3D ground meets it without an edge.
