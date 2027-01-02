@@ -347,6 +347,72 @@ namespace FruitTree.Tests
         }
 
         [Test]
+        public void TheHomeViewShowsTheWholeTreeBetweenTitleAndButtons()
+        {
+            const float fov = 47f;
+            float tan = Mathf.Tan(fov * .5f * Mathf.Deg2Rad);
+            foreach (float top in new[] { 3.5f, 5f, 6.4f, 8f })
+            {
+                OrbitPickingCamera.HomeFraming(top, fov, out float distance, out float focus);
+                Vector3 eye = OrbitPickingCamera.OrbitPosition(Vector3.zero, distance, 20f,
+                    OrbitPickingCamera.HomeViewPitch, focus);
+                Quaternion look = Quaternion.LookRotation(Vector3.up * focus - eye, Vector3.up);
+                float ScreenY(Vector3 point)
+                {
+                    Vector3 local = Quaternion.Inverse(look) * (point - eye);
+                    return local.y / (local.z * tan);
+                }
+                string at = "tree " + top + " m";
+                Assert.Greater(distance, 6.6f, "seen from across the meadow, farther than in play: " + at);
+                Assert.That(ScreenY(Vector3.up * top), Is.InRange(.5f, .92f), "the top stands under the title: " + at);
+                Assert.That(ScreenY(Vector3.zero), Is.InRange(-.7f, -.2f), "the foot stands above the buttons: " + at);
+                Assert.Greater(eye.y, OrbitPickingCamera.MinimumCameraHeight, "the lens stays over the lawn: " + at);
+            }
+        }
+
+        [Test]
+        public void HomeShowsTheWholeTreeAndPlayComesBackToTheBranches()
+        {
+            var root = new GameObject("Home View Test");
+            var camera = new GameObject("Test Camera");
+            try
+            {
+                var generator = root.AddComponent<TreeGenerator>();
+                if (generator.Apples.Count == 0) generator.Generate();
+                var lens = camera.AddComponent<Camera>();
+                lens.fieldOfView = 47f;
+                var orbit = camera.AddComponent<OrbitPickingCamera>();
+                orbit.target = root.transform;
+                orbit.FitTreeInPortrait();
+                float playDistance = orbit.distance, playFocus = orbit.focusHeight;
+
+                orbit.ShowHome(false);
+                Assert.IsTrue(orbit.AtHome);
+                Assert.IsFalse(orbit.Gliding, "minimal motion: no glide");
+                Assert.Greater(orbit.distance, playDistance + 2f, "home steps back to show the whole tree");
+                Assert.AreEqual(OrbitPickingCamera.HomeViewPitch, orbit.pitch, .01f, "and looks across the meadow");
+
+                orbit.LeaveHome(false);
+                Assert.IsFalse(orbit.AtHome);
+                Assert.AreEqual(playDistance, orbit.distance, .01f, "Play comes back to the branches");
+                Assert.AreEqual(playFocus, orbit.focusHeight, .01f);
+                Assert.AreEqual(13f, orbit.pitch, .01f);
+
+                orbit.ShowHome(true);
+                Assert.IsTrue(orbit.Gliding, "with motion, the camera glides out");
+                orbit.SetCloseUp(true);
+                Assert.IsFalse(orbit.AtHome, "the garden is never the home view");
+                Assert.IsFalse(orbit.Gliding);
+                orbit.SetCloseUp(false);
+            }
+            finally
+            {
+                Object.DestroyImmediate(camera);
+                Object.DestroyImmediate(root);
+            }
+        }
+
+        [Test]
         public void LeafGeometryDoesNotDuplicateReverseFaces()
         {
             var builder = new ProceduralMesh();

@@ -44,8 +44,9 @@ namespace FruitTree
             if (zenExitPanel != null) zenExitPanel.SetActive(false);
             if (orbitCamera != null)
             {
-                orbitCamera.FitTreeInPortrait();
-                orbitCamera.enabled = false;
+                // The whole tree from across the meadow; the camera takes no touches at home.
+                orbitCamera.enabled = true;
+                orbitCamera.ShowHome(false);
             }
             if (gameplayControls != null) gameplayControls.SetActive(false);
             if (homePanel != null) homePanel.SetActive(true);
@@ -67,8 +68,15 @@ namespace FruitTree
             if (homePanel != null) homePanel.SetActive(false);
             if (pause != null) pause.Resume();
             if (gameplayControls != null) gameplayControls.SetActive(true);
-            if (orbitCamera != null) orbitCamera.enabled = true;
+            if (orbitCamera != null)
+            {
+                orbitCamera.enabled = true;
+                orbitCamera.LeaveHome(Glides); // In from the whole tree to its branches.
+            }
         }
+
+        /// <summary>The camera glides between home and the tree, unless the player asked for minimal motion.</summary>
+        private bool Glides => activeTree == null || !activeTree.ReducedMotion;
 
         public void EnterZenMode()
         {
@@ -101,7 +109,11 @@ namespace FruitTree
             IsPlaying = false;
             if (homePanel != null) homePanel.SetActive(true);
             if (gameplayControls != null) gameplayControls.SetActive(false);
-            if (orbitCamera != null) orbitCamera.enabled = false;
+            if (orbitCamera != null)
+            {
+                orbitCamera.enabled = true;
+                orbitCamera.ShowHome(Glides); // Back out to the whole tree.
+            }
             RefreshLabels();
             RefreshHomePlayLabel();
         }

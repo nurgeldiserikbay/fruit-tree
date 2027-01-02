@@ -32,7 +32,17 @@ namespace FruitTree
         public const float EmptyBedDistance = 2.5f, EmptyBedFocusHeight = .12f, EmptyBedPitch = 34f;
         /// <summary>Share of the screen height left free between the garden card and its buttons.</summary>
         public const float GardenVisibleHeight = .58f;
+        // The home screen: the whole tree stands on the meadow, seen from across it,
+        // its top just under the title and its foot above the buttons.
+        public const float HomeViewPitch = 6f;
+        /// <summary>Where the tree's top and foot sit, as shares of half the screen height above and below its centre.</summary>
+        public const float HomeTopOnScreen = .78f, HomeFootOnScreen = .45f;
+        public const float HomeNearestDistance = 8f, HomeFarthestDistance = 16f;
+        /// <summary>Seconds the camera takes to glide between the home view and the tree.</summary>
+        public const float GlideSeconds = 1.4f;
         private float wantedYaw, wantedPitch, wantedDistance, wantedFocusHeight;
+        private bool gliding;
+        private float glideStart, fromYaw, fromPitch, fromDistance, fromFocusHeight;
         private Vector2 pointerDown, lastPointer;
         private int activeFinger = -1;
         private bool pointerOnUI;
@@ -68,11 +78,90 @@ namespace FruitTree
         public void SetCloseUp(bool on)
         {
             closeUp = on;
+            if (on)
+            {
+                AtHome = false;
+                gliding = false;
+            }
             focusMin = on ? .2f : MinimumFocusHeight;
             distanceMin = on ? 1.1f : MinimumOrbitDistance;
             homePitch = on ? GardenPitch : HomePitch;
             heightPerScreen = on ? 3.2f : 6.5f;
             wantedPitch = pitch = homePitch;
+        }
+
+        /// <summary>True on the home screen: the camera shows the whole tree and takes no touches.</summary>
+        public bool AtHome { get; private set; }
+        /// <summary>True while the camera glides between the home view and the tree.</summary>
+        public bool Gliding => gliding;
+
+        /// <summary>The home screen's view: the whole tree from across the meadow.</summary>
+        public void ShowHome(bool glide)
+        {
+            AtHome = true;
+            ForgetGesture();
+            if (glide) BeginGlide();
+            else gliding = false;
+            FitTreeInPortrait(glide);
+        }
+
+        /// <summary>Play: in from the home view to the tree, where the player picks.</summary>
+        public void LeaveHome(bool glide)
+        {
+            if (!AtHome) return;
+            AtHome = false;
+            ForgetGesture();
+            wantedPitch = homePitch;
+            if (glide) BeginGlide();
+            else
+            {
+                gliding = false;
+                pitch = homePitch;
+            }
+            FitTreeInPortrait(glide);
+        }
+
+        /// <summary>
+        /// The home view of a tree <paramref name="treeTop"/> metres tall: far enough
+        /// that it stands whole on the meadow, its top under the title and its foot
+        /// above the buttons, whatever the tree.
+        /// </summary>
+        public static void HomeFraming(float treeTop, float verticalFov,
+            out float orbitDistance, out float orbitFocusHeight)
+        {
+            float tan = Mathf.Tan(Mathf.Clamp(verticalFov, 20f, 90f) * Mathf.Deg2Rad * .5f);
+            orbitDistance = Mathf.Clamp(Mathf.Max(1f, treeTop) / ((HomeTopOnScreen + HomeFootOnScreen) * tan),
+                HomeNearestDistance, HomeFarthestDistance);
+            orbitFocusHeight = HomeFootOnScreen * orbitDistance * tan;
+        }
+
+        private void BeginGlide()
+        {
+            gliding = true;
+            glideStart = Time.unscaledTime;
+            fromYaw = yaw; fromPitch = pitch; fromDistance = distance; fromFocusHeight = focusHeight;
+            wantedYaw = yaw;
+        }
+
+        // An eased glide, slow to leave and slow to arrive; no touches meanwhile.
+        private void Glide()
+        {
+            lastInteraction = Time.unscaledTime;
+            float t = Mathf.Clamp01((Time.unscaledTime - glideStart) / GlideSeconds);
+            float s = t * t * t * (t * (6f * t - 15f) + 10f);
+            yaw = Mathf.LerpAngle(fromYaw, wantedYaw, s);
+            pitch = Mathf.Lerp(fromPitch, wantedPitch, s);
+            distance = Mathf.Lerp(fromDistance, wantedDistance, s);
+            focusHeight = Mathf.Lerp(fromFocusHeight, wantedFocusHeight, s);
+            if (t >= 1f) gliding = false;
+        }
+
+        private void ForgetGesture()
+        {
+            tracking = false;
+            pinching = false;
+            activeFinger = -1;
+            moved = false;
         }
 
         /// <summary>Frames the entire tree at launch regardless of mobile aspect ratio.</summary>
@@ -100,6 +189,20 @@ namespace FruitTree
             Bounds bounds = renderers[0].bounds;
             for (int i = 1; i < renderers.Length; i++)
                 bounds.Encapsulate(renderers[i].bounds);
+            if (AtHome && !closeUp)
+            {
+                HomeFraming(bounds.max.y - target.position.y, viewCamera.fieldOfView,
+                    out float homeDistance, out float homeFocus);
+                wantedDistance = homeDistance;
+                wantedFocusHeight = homeFocus;
+                wantedPitch = HomeViewPitch;
+                if (smooth) return;
+                distance = homeDistance;
+                focusHeight = homeFocus;
+                pitch = HomeViewPitch;
+                ApplyCameraTransform();
+                return;
+            }
             float aspect = Mathf.Max(.35f, viewCamera.aspect);
             float verticalTan = Mathf.Tan(viewCamera.fieldOfView * Mathf.Deg2Rad * .5f);
             float horizontalTan = verticalTan * aspect;
@@ -187,6 +290,12 @@ namespace FruitTree
 
         private void Update()
         {
+            if (gliding)
+            {
+                Glide();
+                return;
+            }
+            if (AtHome) return; // The home screen's backdrop takes no touches.
             // Taps on menus count too, so closing the pause menu starts no sudden turn.
             bool touched = Input.touchCount > 0 || Input.anyKey || Input.mouseScrollDelta.y != 0f;
             if (touched || Time.timeScale == 0) lastInteraction = Time.unscaledTime;
@@ -351,10 +460,7 @@ namespace FruitTree
         {
             // Home/menu transitions must not retain a stale gesture or pick it
             // when the user returns to the orchard.
-            tracking = false;
-            pinching = false;
-            activeFinger = -1;
-            moved = false;
+            ForgetGesture();
         }
 
         private void MouseInput()
