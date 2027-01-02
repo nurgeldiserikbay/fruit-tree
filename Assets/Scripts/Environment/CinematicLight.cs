@@ -62,26 +62,26 @@ namespace FruitTree
         // jumps from one mood to the next.
         private static readonly FilmLook[] Moods =
         {
-            // Night: blue moonlight and quiet colour, shot a little brighter so the crown reads.
-            new FilmLook(.26f, .6f, .82f, .14f, .12f, new Color(.94f, .98f, 1.08f), new Color(.97f, 1f, 1.03f),
-                -16f, 3f, .001f, .3f),
+            // Night: blue moonlight and quiet colour, shot much brighter so the tree and its fruit read.
+            new FilmLook(.26f, .6f, .88f, .05f, .12f, new Color(.94f, .98f, 1.08f), new Color(.97f, 1f, 1.03f),
+                -16f, 3f, .001f, .8f),
             // First light: the blue hour in mist, lilac and soft.
-            new FilmLook(.30f, .65f, .9f, .2f, .1f, new Color(.95f, .96f, 1.07f), new Color(1.04f, .99f, .98f),
-                -9f, 6f, .0015f, .2f),
+            new FilmLook(.30f, .65f, .96f, .07f, .1f, new Color(.95f, .96f, 1.07f), new Color(1.04f, .99f, .98f),
+                -9f, 6f, .0015f, .5f),
             // Sunrise: peach light, lavender shade, the sun glowing through the crown.
-            new FilmLook(.44f, .62f, 1.05f, .22f, .16f, new Color(.95f, .96f, 1.07f), new Color(1.07f, 1f, .9f),
-                12f, 5f, .0005f, .05f),
+            new FilmLook(.44f, .62f, 1.11f, .08f, .16f, new Color(.95f, .96f, 1.07f), new Color(1.07f, 1f, .9f),
+                12f, 5f, .0005f, .15f),
             // Morning: fresh and clear, a little warm.
-            new FilmLook(.36f, .6f, 1.04f, .24f, .17f, new Color(.97f, .99f, 1.04f), new Color(1.03f, 1.005f, .96f),
+            new FilmLook(.36f, .6f, 1.1f, .08f, .17f, new Color(.97f, .99f, 1.04f), new Color(1.03f, 1.005f, .96f),
                 4f, 0f, 0f, 0f),
-            // Day: near neutral, the clearest picture.
-            new FilmLook(.34f, .6f, 1.04f, .24f, .18f, new Color(.98f, .995f, 1.025f), new Color(1.02f, 1.005f, .97f)),
+            // Day: near neutral, the clearest picture, fresh greens.
+            new FilmLook(.34f, .6f, 1.1f, .08f, .18f, new Color(.98f, .995f, 1.025f), new Color(1.02f, 1.005f, .97f)),
             // Golden hour: amber light, teal shade, more glow and depth; a longer exposure for the backlit crown.
-            new FilmLook(.45f, .62f, 1.08f, .22f, .22f, new Color(.93f, .98f, 1.07f), new Color(1.07f, .99f, .89f),
-                18f, 2f, 0f, .15f),
-            // Dusk: mauve and hushed.
-            new FilmLook(.30f, .62f, .92f, .18f, .13f, new Color(.98f, .95f, 1.08f), new Color(1.05f, .97f, 1f),
-                -2f, 10f, .001f, .2f),
+            new FilmLook(.45f, .62f, 1.14f, .08f, .22f, new Color(.93f, .98f, 1.07f), new Color(1.07f, .99f, .89f),
+                18f, 2f, 0f, .2f),
+            // Dusk: mauve and hushed, yet bright enough to play in.
+            new FilmLook(.30f, .62f, .98f, .06f, .13f, new Color(.98f, .95f, 1.08f), new Color(1.05f, .97f, 1f),
+                -2f, 10f, .001f, .6f),
         };
 
         /// <summary>The grade at a fixed hour and weather (previews and tests).</summary>
@@ -187,9 +187,13 @@ namespace FruitTree
         /// <summary>FilmLook.Glow 0..0.45 to the pipeline's bloom intensity.</summary>
         public const float GlowScale = 1.5f;
         /// <summary>FilmLook.Contrast 0..0.3 to the pipeline's contrast, -100..100.</summary>
-        public const float ContrastScale = 45f;
-        /// <summary>ACES darkens the mid-tones; this brings them back, in stops.</summary>
-        public const float FilmExposure = .45f;
+        public const float ContrastScale = 55f;
+        /// <summary>
+        /// A little over the camera's exposure, in stops: a bright, airy picture. The
+        /// neutral film curve keeps the mid-tones and colours (ACES darkened and
+        /// muddied the crown), so far less is needed than ACES took.
+        /// </summary>
+        public const float FilmExposure = .3f;
         /// <summary>Share of an hour's exposure an LDR picture takes; with no film curve, it would wash out.</summary>
         public const float LdrExposure = .5f;
         /// <summary>LDR pictures have no film curve's S, so the grade's contrast is stronger there.</summary>
@@ -256,7 +260,7 @@ namespace FruitTree
             bloom.downscale.value = BloomDownscaleMode.Quarter;
             bloom.maxIterations.value = 5;
             Tonemapping film = created.Add<Tonemapping>(true);
-            film.mode.value = TonemappingMode.ACES;
+            film.mode.value = TonemappingMode.Neutral;
             created.Add<ColorAdjustments>(true);
             created.Add<WhiteBalance>(true);
             created.Add<ShadowsMidtonesHighlights>(true);

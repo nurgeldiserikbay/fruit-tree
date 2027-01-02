@@ -288,10 +288,11 @@ namespace FruitTree
         public const float PhotoSkyBrightness = 1f;
         /// <summary>
         /// How strongly the photographed sky lights the scene (the spherical-harmonic
-        /// ambient) under a clear sky. Kept low so the sun, several times stronger
-        /// than the sky on a fine day, gives the crown real light and shade.
+        /// ambient) under a clear sky. Low enough that the sun, several times stronger
+        /// than the sky on a fine day, still gives the crown light and shade; high
+        /// enough that the shade side stays airy and green.
         /// </summary>
-        public const float PhotoSkyLight = 1.1f;
+        public const float PhotoSkyLight = 1.35f;
         /// <summary>
         /// The same under a full overcast: with no sun, the sky is all the light
         /// there is, and the eye opens up to it.
@@ -301,8 +302,11 @@ namespace FruitTree
         public const float GrassBounce = .6f;
         /// <summary>How much of the grass colour's saturation the bounce keeps.</summary>
         public const float GrassBounceColour = .6f;
-        /// <summary>The least sky light on an upright surface (linear), so night and storm stay readable.</summary>
-        public const float MinSideLight = .15f;
+        /// <summary>
+        /// The least sky light on an upright surface (linear), so dusk, night and storm
+        /// stay readable and pleasant to play in: the eye adapts, the tree stays green.
+        /// </summary>
+        public const float MinSideLight = .24f;
         /// <summary>The misty photograph is shown paler than measured: mist is bright air.</summary>
         public const float MistBrightness = 1.3f;
         /// <summary>

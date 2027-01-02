@@ -53,8 +53,8 @@ namespace FruitTree.Tests
                 string at = $"{kind} {hour}";
                 Assert.That(look.Glow, Is.InRange(.1f, .5f), "a soft glow, never blinding: " + at);
                 Assert.That(look.Spread, Is.InRange(.4f, .9f), at);
-                Assert.That(look.Saturation, Is.InRange(.75f, 1.15f), "no neon, no grey mush: " + at);
-                Assert.That(look.GreenCalm, Is.InRange(0f, .3f), at);
+                Assert.That(look.Saturation, Is.InRange(.75f, 1.2f), "no neon, no grey mush: " + at);
+                Assert.That(look.GreenCalm, Is.InRange(0f, .15f), "greens stay fresh: " + at);
                 Assert.That(look.Contrast, Is.InRange(.04f, .3f), "gentle curve: " + at);
                 foreach (Color tint in new[] { look.Shade, look.Light })
                     for (int c = 0; c < 3; c++)
@@ -97,7 +97,7 @@ namespace FruitTree.Tests
             {
                 Assert.IsTrue(profile.TryGet(out Bloom bloom));
                 Assert.IsTrue(profile.TryGet(out Tonemapping film));
-                Assert.AreEqual(TonemappingMode.ACES, film.mode.value, "a film curve rolls the bright sky off");
+                Assert.AreEqual(TonemappingMode.Neutral, film.mode.value, "a film curve rolls the bright sky off and keeps the colours");
                 Assert.IsTrue(profile.Has<ColorAdjustments>());
                 Assert.IsTrue(profile.Has<ShadowsMidtonesHighlights>());
                 Assert.IsTrue(profile.Has<ColorCurves>());
@@ -145,8 +145,8 @@ namespace FruitTree.Tests
                 FilmLook noon = FilmLook.At(12f, WeatherLook.For(WeatherKind.Clear));
                 CinematicLight.Apply(profile, FilmQuality.Full, noon);
                 float green = CinematicLight.SaturationAt(profile, CinematicLight.GreenHue);
-                Assert.Less(green, .9f, "neon green calms down");
-                Assert.Greater(green, .6f, "and is still clearly green");
+                Assert.Less(green, .97f, "neon green calms a touch");
+                Assert.Greater(green, .85f, "and stays fresh and green");
                 Assert.AreEqual(1f, CinematicLight.SaturationAt(profile, 0f), .02f, "red apples keep their colour");
                 Assert.AreEqual(1f, CinematicLight.SaturationAt(profile, .62f), .02f, "blue sky keeps its colour");
 
@@ -186,7 +186,7 @@ namespace FruitTree.Tests
                 Assert.That(look.Warmth, Is.InRange(-25f, 25f), "a grade, never a colour filter");
                 Assert.That(look.Magenta, Is.InRange(-5f, 15f));
                 Assert.That(look.Lift, Is.InRange(0f, .004f), "black stays deep: no milky veil");
-                Assert.That(look.Exposure, Is.InRange(0f, .5f), "never more than half a stop");
+                Assert.That(look.Exposure, Is.InRange(0f, 1f), "never more than a stop");
             }
 
             FilmLook goldenUnderCloud = FilmLook.At(19f, WeatherLook.For(WeatherKind.Cloudy));
@@ -210,7 +210,7 @@ namespace FruitTree.Tests
                 string at = "at " + hour.ToString("F2");
                 Assert.Less(Mathf.Abs(look.Warmth - last.Warmth), 2f, "no jump in warmth " + at);
                 Assert.Less(Mathf.Abs(look.Magenta - last.Magenta), 1f, "no jump in tint " + at);
-                Assert.Less(Mathf.Abs(look.Exposure - last.Exposure), .02f, "no jump in exposure " + at);
+                Assert.Less(Mathf.Abs(look.Exposure - last.Exposure), .03f, "no jump in exposure " + at);
                 Assert.Less(Mathf.Abs(look.Saturation - last.Saturation), .02f, "no jump in colour " + at);
                 last = look;
             }

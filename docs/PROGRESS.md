@@ -170,6 +170,16 @@ The user chose to move to URP, and to use a real HDRI sky (Poly Haven, CC0) whos
    - Previews now run under their own product name, so they never touch the saves of the game on this computer.
    - Left: on the Galaxy A51 and the Redmi Note 13 Pro, the real frame rate, whether and when the budget steps down (`[FrameBudget]` in logcat), and the moods on their screens.
 
+## Brighter, fresher picture (2027-01-02)
+
+- [x] The user: the game is too dark, and the screenshots should make a player want to play. Chosen: keep following the phone's clock, but make every hour brighter, above all dusk and night (the user had tested at 20:40).
+  - **Film curve:** Neutral in place of ACES (`CinematicLight`). ACES darkened the mid-tones and muddied the greens; Neutral keeps the colours. The film exposure is +0.3 stop (was +0.45 to make up for ACES). The contrast scale is 55 (was 45) to give back the depth ACES gave.
+  - **Fresher greens:** the green calm is about a third of what it was (0.05 to 0.08), and saturation is up 0.06 at every hour.
+  - **Brighter hours:** the hour's own exposure is night +0.8, first light +0.5, sunrise +0.15, golden hour +0.2, dusk +0.6 (at most one stop).
+  - **Lighter crown and shade:** the crown's sky occlusion never drops below 0.62 (was 0.42), so the heart of the crown stays green. The clear sky lights the scene 1.35× (was 1.1). At dusk, at night and in a storm the sky light on an upright surface never drops below 0.24 (was 0.15).
+  - Day is airy and green. Dusk and night read as moonlit blue with green leaves and bright fruit.
+  - **Checks:** EditMode 296/296. Hero previews: noon, 17:00, 19:00, dusk, night and 8:00, close and wide.
+
 ## No stripes over the far land (2027-01-02)
 
 - [x] The user sent a screenshot of the PC build (Clear kept, Day kept): pale vertical streaks, and a grey-green horizontal band between the meadow and the far land. Both came back in wide previews (1584×784).

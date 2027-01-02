@@ -23,8 +23,11 @@ namespace FruitTree
         private const float AreaPerVertex = .0058f;
         // Light meets leaves at every angle, and a card is not all leaf: about a third of its area stops the light.
         private const float Projection = .32f;
-        /// <summary>The sky still lights the darkest leaf a little: light bounces between leaves.</summary>
-        public const float Floor = .42f;
+        /// <summary>
+        /// The sky still lights the darkest leaf: light bounces between leaves, and a
+        /// sunlit crown glows through. High enough that the heart of the crown stays green, not black.
+        /// </summary>
+        public const float Floor = .62f;
         private const float WoodSoftening = .5f;
 
         private static readonly Vector3[] Directions;
