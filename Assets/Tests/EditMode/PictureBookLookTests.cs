@@ -348,25 +348,6 @@ namespace FruitTree.Tests
         }
 
         [Test]
-        public void LightRaysDimWhileTheViewTurnsAndGlowBackOnceCaughtUp()
-        {
-            Assert.AreEqual(1f, MagicAtmosphere.RaysSettled(0f), 1e-5f);
-            Assert.AreEqual(1f, MagicAtmosphere.RaysSettled(-MagicAtmosphere.RaysSteadyDegrees), 1e-5f);
-            Assert.AreEqual(0f, MagicAtmosphere.RaysSettled(40f), 1e-5f, "a quick turn hides them");
-            Assert.AreEqual(0f, MagicAtmosphere.RaysSettled(-120f), 1e-5f);
-            float previous = 1f;
-            for (float behind = 0f; behind <= 40f; behind += 2f)
-            {
-                float settled = MagicAtmosphere.RaysSettled(behind);
-                Assert.LessOrEqual(settled, previous + 1e-5f, "they fade smoothly, never flicker");
-                previous = settled;
-            }
-            // The slow idle drift trails by rate × follow time, which must stay in the steady zone.
-            float driftLag = OrbitPickingCamera.DriftDegreesPerSecond * MagicAtmosphere.MoteFollowSeconds / 3f;
-            Assert.Less(driftLag, MagicAtmosphere.RaysSteadyDegrees, "the idle drift keeps the rays on");
-        }
-
-        [Test]
         public void FarTreesStandBeyondTheOrbitAndOutOfTheStream()
         {
             foreach (EnvironmentTheme theme in System.Enum.GetValues(typeof(EnvironmentTheme)))
@@ -407,7 +388,22 @@ namespace FruitTree.Tests
             Assert.Less(EnvironmentController.FogStart(misty, mist.Veil), 5f, "mist reaches in to the tree");
             Assert.GreaterOrEqual(EnvironmentController.FogEnd(misty), 15f, "but the far side of the crown still shows");
             Assert.Less(EnvironmentController.FogEnd(misty), DistantOrchard.OuterRadius, "and the far trees fade away");
-            Assert.LessOrEqual(EnvironmentController.FogEnd(clear), 33f, "the ground edge stays hidden");
+            Assert.Greater(EnvironmentController.FogEnd(clear), HorizonPhoto.GroundEdge + 8f,
+                "clear air shows the meadow out to its hazy rim, with no flat band of fog under the far land");
+        }
+
+        [Test]
+        public void TheMeadowMeltsIntoTheHazeAtItsEdge()
+        {
+            Vector4 edge = EnvironmentController.MeadowEdge;
+            Assert.AreEqual(HorizonPhoto.GroundEdge, edge.y, .001f, "the haze is whole at the ground's edge");
+            Assert.Greater(edge.x, DistantOrchard.OuterRadius + 2f, "the far trees stand in clear air");
+            Assert.Greater(edge.x, Brook.StoneReach - 5f, "the bank stones show before the haze takes them");
+            Assert.Less(edge.x, edge.y - 5f, "a soft fade over several metres, never a line");
+            Assert.AreEqual(HorizonPhoto.GroundEdge, Brook.HalfLength, .001f,
+                "the brook runs out into the haze instead of ending on the grass");
+            foreach (string path in new[] { "Assets/Shaders/VertexLit.shader", "Assets/Shaders/Water.shader" })
+                StringAssert.Contains("_MeadowEdge", System.IO.File.ReadAllText(path), path + " reads the edge haze");
         }
 
         [Test]

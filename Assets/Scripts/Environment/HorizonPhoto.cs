@@ -48,6 +48,38 @@ namespace FruitTree
         private static readonly Vector3 DefaultLook = new Vector3(.22f, .06f, .2f);
 
         public float Top => Bottom + Span;
+
+        /// <summary>The meadow's height, how far out its edge lies, and the eye (world y) the feet were set for.</summary>
+        public const float GroundY = -.055f, GroundEdge = 35f, TunedEye = 1.7f;
+
+        /// <summary>
+        /// Where the strip's foot sits, looking out from a camera this high with
+        /// the meadow's edge this far off in that direction. The feet were set
+        /// for an eye 1.7 m up beside the trunk, the edge 35 m out; the game
+        /// camera is higher and off to one side and sees the square meadow's
+        /// edge lower, nearer or further by direction, so the foot follows the
+        /// edge and the far land stands on the meadow instead of floating over a
+        /// band of bare mist. The sky shader (SoftSky StripFoot) does the same sum.
+        /// </summary>
+        public static float FootFor(float bottom, float cameraY, float edgeDistance = GroundEdge) =>
+            bottom + EdgeDrop(TunedEye, GroundEdge) - EdgeDrop(cameraY, edgeDistance);
+
+        /// <summary>How far under the horizon (view y) the meadow's edge lies from this height and distance.</summary>
+        public static float EdgeDrop(float cameraY, float edgeDistance)
+        {
+            float eye = Mathf.Max(cameraY - GroundY, .1f);
+            float reach = Mathf.Max(edgeDistance, 1f);
+            return eye / Mathf.Sqrt(eye * eye + reach * reach);
+        }
+
+        /// <summary>How far the square meadow's edge lies from a camera (xz) looking out along a flat direction.</summary>
+        public static float EdgeDistance(Vector2 camera, Vector2 direction)
+        {
+            Vector2 look = (direction + new Vector2(1e-5f, 0f)).normalized;
+            float x = (GroundEdge - camera.x * Mathf.Sign(look.x)) / Mathf.Max(Mathf.Abs(look.x), 1e-4f);
+            float z = (GroundEdge - camera.y * Mathf.Sign(look.y)) / Mathf.Max(Mathf.Abs(look.y), 1e-4f);
+            return Mathf.Max(Mathf.Min(x, z), 1f);
+        }
         public string ResourcePath => "Backdrops/" + Theme;
 
         public static HorizonPhoto For(EnvironmentTheme theme)

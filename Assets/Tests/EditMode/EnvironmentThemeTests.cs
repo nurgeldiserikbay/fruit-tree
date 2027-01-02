@@ -150,6 +150,37 @@ namespace FruitTree.Tests
         }
 
         [Test]
+        public void TheFarLandStandsOnTheMeadowFromTheGameCamera()
+        {
+            // The sum uses the meadow the game really lays out.
+            Mesh meadow = GroundGenerator.CreateTerrainMesh();
+            try { Assert.AreEqual(meadow.bounds.extents.x, HorizonPhoto.GroundEdge, .01f, "the meadow's far edge"); }
+            finally { Object.DestroyImmediate(meadow); }
+            HorizonPhoto photo = HorizonPhoto.For(EnvironmentTheme.Meadow);
+            Assert.AreEqual(photo.Bottom, HorizonPhoto.FootFor(photo.Bottom, HorizonPhoto.TunedEye), 1e-6f,
+                "where it was set, for an eye beside the trunk");
+            float previous = photo.Bottom;
+            for (float eye = 2f; eye <= 9f; eye += .5f)
+            {
+                float foot = HorizonPhoto.FootFor(photo.Bottom, eye);
+                Assert.Less(foot, previous, "a higher camera sees the meadow's edge, and the strip's foot, lower");
+                previous = foot;
+            }
+            // From the game camera, about 4 m up, the foot sits well under where it was
+            // set: that gap showed as a flat band of mist between the meadow and the land.
+            Assert.Less(HorizonPhoto.FootFor(photo.Bottom, 4f), photo.Bottom - .05f);
+            // The meadow is square and the camera stands off its middle: the edge is
+            // nearer or further by direction, and the foot follows it.
+            Assert.AreEqual(35f, HorizonPhoto.EdgeDistance(Vector2.zero, Vector2.up), .01f);
+            Assert.AreEqual(43f, HorizonPhoto.EdgeDistance(new Vector2(0f, -8f), Vector2.up), .01f, "past the tree");
+            Assert.AreEqual(27f, HorizonPhoto.EdgeDistance(new Vector2(0f, 8f), Vector2.up), .01f);
+            Assert.AreEqual(35f * Mathf.Sqrt(2f), HorizonPhoto.EdgeDistance(Vector2.zero, new Vector2(1f, 1f)), .01f, "a corner");
+            Assert.AreEqual(35f, HorizonPhoto.EdgeDistance(Vector2.zero, Vector2.left), .01f);
+            Assert.Greater(HorizonPhoto.FootFor(photo.Bottom, 4f, 57f), HorizonPhoto.FootFor(photo.Bottom, 4f, 43f),
+                "a further edge lies nearer the horizon");
+        }
+
+        [Test]
         public void SoftSkySupportsAtmosphericHazeWithoutPanoramaTexture()
         {
             Shader shader = Shader.Find("FruitTree/SoftSky");

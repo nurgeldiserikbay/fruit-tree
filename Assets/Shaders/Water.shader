@@ -25,6 +25,8 @@ Shader "FruitTree/Water"
             float _Flow;
             float _GroundFade;
             float3 _WeatherDim;
+            // Where the meadow melts into the horizon haze (see VertexLit). Unset = none.
+            float4 _MeadowEdge;
             // The universal pipeline's sun, set for every camera.
             float4 _MainLightPosition;
             half4 _MainLightColor;
@@ -73,6 +75,10 @@ Shader "FruitTree/Water"
                 float alpha = lerp(body.a, _DeepColor.a, depth) * (1.0 - smoothstep(.86, 1.0, across));
                 if (_GroundFade > .5)
                     alpha *= 1.0 - smoothstep(9.0, 22.0, length(i.world.xz));
+                // The brook runs out to the meadow's edge and into the haze with it.
+                if (_MeadowEdge.y > 0)
+                    color = lerp(color, unity_FogColor.rgb,
+                        smoothstep(_MeadowEdge.x, _MeadowEdge.y, max(abs(i.world.x), abs(i.world.z))));
                 fixed4 pixel = fixed4(color, alpha);
                 UNITY_APPLY_FOG(i.fogCoord, pixel);
                 return pixel;

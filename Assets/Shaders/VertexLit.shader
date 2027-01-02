@@ -63,6 +63,9 @@ Shader "FruitTree/VertexLit"
 
         // Global from the weather: 0 calm, up to ~3 in a storm. Unset = calm.
         float _WindGust;
+        // Global from the scenery: the square meadow melts into the horizon
+        // haze from x out to its edge y (metres along the square). Unset = none.
+        float4 _MeadowEdge;
         // Up to four recent picks: xyz world point, w seconds since the pick.
         // The branch, freed of the fruit's weight, springs up and settles.
         float _PickSpringActive;
@@ -283,6 +286,14 @@ Shader "FruitTree/VertexLit"
                 }
 
                 half4 pixel = half4((albedo * (sky + sunLight) + extra), _AlphaToCoverage > .5 ? coverage : 1);
+                // Towards the meadow's edge the ground turns to the haze, so it
+                // meets the misty foot of the far land without a cut or a flat
+                // band of fog between them.
+                if (_MeadowEdge.y > 0)
+                {
+                    float rim = max(abs(i.positionWS.x), abs(i.positionWS.z));
+                    pixel.rgb = lerp(pixel.rgb, unity_FogColor.rgb, smoothstep(_MeadowEdge.x, _MeadowEdge.y, rim));
+                }
                 pixel.rgb = MixFog(pixel.rgb, i.fogFactor);
                 // Beyond the player's orbit the ground melts into the horizon.
                 if (_GroundFade > .5)

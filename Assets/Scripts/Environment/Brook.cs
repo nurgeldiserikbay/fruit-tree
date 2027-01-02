@@ -9,7 +9,10 @@ namespace FruitTree
     /// </summary>
     public sealed class Brook : MonoBehaviour
     {
-        public const float HalfLength = 26f;
+        /// <summary>The water runs out to the meadow's edge, into the haze, instead of ending on the grass.</summary>
+        public const float HalfLength = HorizonPhoto.GroundEdge;
+        /// <summary>Stones line the banks only as far as they can still be made out.</summary>
+        public const float StoneReach = 26f;
         private const float Volume = .16f;
         private EnvironmentController scenery;
         private OrchardAudio orchardAudio;
@@ -167,7 +170,7 @@ namespace FruitTree
             var colors = new List<Color>();
             var triangles = new List<int>();
             const int sides = 6;
-            for (float x = -HalfLength; x <= HalfLength; x += .55f)
+            for (float x = -StoneReach; x <= StoneReach; x += .55f)
             {
                 for (int bank = -1; bank <= 1; bank += 2)
                 {

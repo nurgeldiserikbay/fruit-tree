@@ -170,6 +170,26 @@ The user chose to move to URP, and to use a real HDRI sky (Poly Haven, CC0) whos
    - Previews now run under their own product name, so they never touch the saves of the game on this computer.
    - Left: on the Galaxy A51 and the Redmi Note 13 Pro, the real frame rate, whether and when the budget steps down (`[FrameBudget]` in logcat), and the moods on their screens.
 
+## No stripes over the far land (2027-01-02)
+
+- [x] The user sent a screenshot of the PC build (Clear kept, Day kept): pale vertical streaks, and a grey-green horizontal band between the meadow and the far land. Both came back in wide previews (1584×784).
+  - **The vertical streaks** were the magic look's light rays: flat strips turned to the camera, drawn over the real sky and the haze of the distance. They are gone (`MagicAtmosphere`: the shafts, their mesh and settling). The motes, the screen leak and the vignette stay.
+  - **The band** had three causes:
+    1. The strip's foot was set for an eye 1.7 m up beside the trunk. The game camera is higher and off to one side, so the strip floated above the meadow's edge, and the sky under the horizon (fog colour) showed between them.
+    2. The fog was whole at 33 m, so the last 10 to 25 m of the meadow was a flat sheet of fog colour.
+    3. On a grey day the far land stayed crisp above a meadow that had vanished into fog.
+  - **The fixes:**
+    - **Strip on the meadow:** the foot follows the square meadow's edge in every direction, for the camera's height and place (`SoftSky` `StripFoot` and `EdgeReach`; C# mirror `HorizonPhoto.FootFor`, `EdgeDistance`).
+    - **Edge haze:** the ground, stones and water turn to the fog colour over the last 6 m before the edge (global `_MeadowEdge`, 29 → 35 m; `VertexLit`, `Water`). The fog no longer has to hide the edge.
+    - **Clear air:** in CLEAR the fog reaches past the edge (`FogEnd` grows with the square of the clear factor, up to 90 m; the other weathers are unchanged). Forty metres of clear air are hardly hazy.
+    - **Same fog on the far land:** the strip's foot takes the fog that lies over the meadow's edge in that direction, thinning out with height (`EdgeFog`, linear fog by eye depth). On a grey or misty day the far land rises out of the same fog; on a clear day only a thin haze shows.
+    - **Thinner seam:** the strip's misty foot is about a third as tall.
+    - **Brook:** it runs out to the edge, into the haze, instead of ending on the grass. The bank stones still stop at 26 m.
+- [x] **Verified:**
+  - EditMode 296/296. One test removed: the rays test. Two new tests: the strip stands on the meadow from the game camera, and the meadow melts into the haze at its edge (beyond the far trees, whole at the edge, brook to the edge, both shaders read it). The clear-fog assertion now asks for the meadow to show out to its rim.
+  - PlayMode 16/16.
+  - Wide previews at noon, 15:00, looking out (sky view), mist and cloudy, magic look on. Before: rays and a thick pale band. After: a thin line of haze on the horizon.
+
 ## Realistic sparrows (2027-01-01)
 
 - [x] The user asked for the sparrows to be realistic too, and to try the build on the Samsung. The three sparrows hopping on the grass were brown low-poly blobs: an eight-sided body, a six-sided head, one triangle for the bill and one for the tail, with no eyes, wings or legs.

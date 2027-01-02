@@ -382,9 +382,46 @@ Shader "FruitTree/SoftSky"
                 return sky;
             }
 
-            float3 PaintStrip(float3 sky, float y, float u, float3 light, float3 air)
+            // The strips' feet were set for an eye 1.7 m up beside the trunk,
+            // where the meadow's far edge, 35 m out, lies just under the horizon.
+            // The game camera is higher and off to one side: it sees the edge of
+            // the square meadow lower, and nearer or further in each direction,
+            // so a strip left where it was floated over a band of bare mist (the
+            // sky below the horizon) or was cut off by the fogged meadow. The foot
+            // follows the edge in every direction, so the far land stands on the
+            // meadow and its misty foot meets the fog. HorizonPhoto.FootFor does the same sum.
+            float StripFoot(float eye, float reach)
             {
-                float v = (y - _BackdropBand.x) / _BackdropBand.y;
+                return _BackdropBand.x + .05008 - eye / sqrt(eye * eye + reach * reach);
+            }
+
+            // How far off the square meadow's edge lies along this flat direction.
+            float EdgeReach(float2 look)
+            {
+                float2 toEdge = (35.0 - _WorldSpaceCameraPos.xz * sign(look)) / max(abs(look), 1e-4);
+                return max(min(toEdge.x, toEdge.y), 1.0);
+            }
+
+            // How much fog already lies over the meadow's edge here (linear fog by
+            // eye depth, as on the 3D ground), so the far land is never clearer
+            // than the ground in front of it: on a grey or misty day its foot rises
+            // out of the same fog the meadow ends in; on a clear day, a thin haze.
+            float EdgeFog(float2 look, float eye, float reach)
+            {
+                if (unity_FogParams.z == 0.0 && unity_FogParams.w == 0.0) return 0.0;
+                float3 forward = -UNITY_MATRIX_V[2].xyz;
+                float depth = max(dot(float3(look.x * reach, -eye, look.y * reach), forward), 1.0);
+                return 1.0 - saturate(depth * unity_FogParams.z + unity_FogParams.w);
+            }
+
+            float3 PaintStrip(float3 sky, float3 dir, float u, float3 light, float3 air)
+            {
+                float y = dir.y;
+                float eye = max(_WorldSpaceCameraPos.y + .055, .1);
+                float2 look = normalize(dir.xz + float2(1e-5, 0.0));
+                float reach = EdgeReach(look);
+                float foot = StripFoot(eye, reach);
+                float v = (y - foot) / _BackdropBand.y;
                 if (v <= 0.0 || v >= 1.0) return sky;
                 // Looking out, u grows to the left: run the strip the other way so it reads unmirrored.
                 // No mipmaps (the strip is always seen near 1:1), so the jump in u behind the view is not a seam.
@@ -393,8 +430,11 @@ Shader "FruitTree/SoftSky"
                 if (strip.a <= 0.0) return sky;
                 float3 land = strip.rgb * _BackdropTint.rgb * light;
                 land = lerp(land, air, lerp(_BackdropLook.y, _BackdropLook.x, v));
-                float mist = max(1.0 - smoothstep(0.0, _BackdropLook.z, v), 1.0 - smoothstep(-.058, -.03, y));
-                land = lerp(land, unity_FogColor.rgb, mist);
+                // A thin haze hides the seam on the meadow's hazy rim; the fog over
+                // that rim covers the foot of the land and thins out with height.
+                float seam = max(1.0 - smoothstep(0.0, _BackdropLook.z * .35, v), 1.0 - smoothstep(foot - .004, foot + .008, y));
+                float fog = EdgeFog(look, eye, reach) * (1.0 - smoothstep(0.0, .45, v));
+                land = lerp(land, unity_FogColor.rgb, max(seam, fog));
                 return lerp(sky, land, strip.a);
             }
 
@@ -558,7 +598,7 @@ Shader "FruitTree/SoftSky"
                     }
                     float aa = max(fwidth(y) * 1.5, .0004);
                     if (_BackdropOn > .5)
-                        sky = PaintStrip(sky, y, u, light, air);
+                        sky = PaintStrip(sky, dir, u, light, air);
                     else if (y < _LandTop)
                     {
                         sky = PaintLand(sky, y, u, aa, _FarColor, _FarShape, _FarCrowns,

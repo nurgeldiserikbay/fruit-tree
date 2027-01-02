@@ -6,8 +6,9 @@ namespace FruitTree
     /// <summary>
     /// The "magic" look, all switched by one value: warm light and golden
     /// leaf edges on the trees (VertexLit), a soft dreamy sky with a sun glow
-    /// (SoftSky), light rays through the crown, motes drifting in the sun and
-    /// softer-skinned fruit. An enchanting garden, not spells: nothing sparkles
+    /// (SoftSky), motes drifting in the sun and softer-skinned fruit. No drawn
+    /// light rays: flat strips turned to the camera read as stripes over the
+    /// real sky and the haze of the distance. An enchanting garden, not spells: nothing sparkles
     /// when a fruit is picked, and it is kept quiet on purpose, a few soft
     /// lights rather than a screen full of glints. On by default
     /// with GRAPHICS: HIGH; LOW keeps the plain look for slower phones.
@@ -16,18 +17,17 @@ namespace FruitTree
     public sealed class MagicAtmosphere : MonoBehaviour
     {
         public const string PrefKey = "FruitTree.MagicLook";
-        public const int ShaftCount = 5, MoteCount = 36;
+        public const int MoteCount = 36;
         public const float FadeSeconds = 1.5f, MoteFollowSeconds = 2.5f;
         private static readonly Color DayLeak = new Color(1f, .86f, .6f, 1f);
         private static readonly Color NightLeak = new Color(.55f, .65f, 1f, 1f);
         private static readonly Color Vignette = new Color(.12f, .09f, .05f, 1f);
         // Light added over the picture reads about twice as strong in linear
         // HDR light as it did in gamma, and the pipeline now draws a real
-        // sun glow: the shafts and the soft leak from the top keep half.
+        // sun glow: the soft leak from the top keeps half.
         private const float LightFx = .5f;
         private static readonly int MagicId = Shader.PropertyToID("_MagicLook");
         private static readonly int SunDirId = Shader.PropertyToID("_MagicSunDir");
-        private static readonly Color ShaftColor = new Color(1f, .9f, .68f, 1f);
         private static readonly Color MoteColor = new Color(1f, .97f, .88f, .55f);
         private static readonly Color WarmSun = new Color(1.08f, .98f, .86f, 1f);
         private static readonly Color JuicyFruit = new Color(1.05f, 1.03f, 1f, 1f);
@@ -63,15 +63,12 @@ namespace FruitTree
         private TreeGenerator tree;
         private System.Random random = new System.Random(5281);
 
-        private Material shaftSource;
-        private readonly List<Shaft> shafts = new List<Shaft>();
-        private Mesh shaftMesh;
+        private Material momentSource;
 
         private Material moteMaterial;
         private MeshRenderer moteRenderer;
         private Mesh moteMesh;
         private float moteYaw = float.NaN;
-        private float raysSettled = 1f;
 
         private Material leakMaterial, vignetteMaterial;
         private Transform leak, vignette;
@@ -84,14 +81,6 @@ namespace FruitTree
         private float fruitLevel = -1f;
         private Color baseSunColor, appliedSunColor;
         private bool sunKnown;
-
-        private sealed class Shaft
-        {
-            public Transform Transform;
-            public Material Material;
-            public Vector3 Axis, LocalAxis, LocalThrough;
-            public float Phase, Above;
-        }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void StartInGameScene()
@@ -111,7 +100,7 @@ namespace FruitTree
         {
             orchard = FindFirstObjectByType<OrchardGameController>();
             weather = FindFirstObjectByType<WeatherController>();
-            shaftSource = Resources.Load<Material>("MomentMaterial");
+            momentSource = Resources.Load<Material>("MomentMaterial");
             glowSource = Resources.Load<Material>("GlowMaterial");
             Level = Wanted ? 1f : 0f;
             if (orchard != null)
@@ -126,8 +115,6 @@ namespace FruitTree
         {
             if (orchard != null) orchard.TreeDisplayed -= Place;
             Shader.SetGlobalFloat(MagicId, 0f);
-            foreach (Shaft shaft in shafts) Discard(shaft.Material);
-            Discard(shaftMesh);
             Discard(moteMesh);
             Discard(moteMaterial);
             Discard(leakMaterial);
@@ -166,7 +153,7 @@ namespace FruitTree
             {
                 Vector3 down = environment != null && environment.sun != null ?
                     environment.sun.transform.forward : new Vector3(.3f, -.8f, .2f);
-                // A low sun would lay the rays flat across the view; keep them falling.
+                // A low sun would put the glow on the horizon; keep the light falling from above.
                 down.y = Mathf.Min(down.y, -.6f);
                 return down.normalized;
             }
@@ -180,15 +167,6 @@ namespace FruitTree
             Vector3 toSun = -SunRay;
             Shader.SetGlobalVector(SunDirId, new Vector4(toSun.x, toSun.y, toSun.z, sun));
 
-            float time = Time.time;
-            for (int i = 0; i < shafts.Count; i++)
-            {
-                Shaft shaft = shafts[i];
-                float breath = .7f + .3f * Mathf.Sin(time * .23f + shaft.Phase);
-                float strength = Level * sun * breath * raysSettled * LightFx;
-                shaft.Material.SetFloat("_Intensity", strength);
-                shaft.Transform.gameObject.SetActive(strength > .005f);
-            }
             float daylight = Mathf.Clamp01(DayCycle.Current.SunScale * 1.3f - .25f);
             if (moteMaterial != null)
             {
@@ -223,9 +201,7 @@ namespace FruitTree
         }
 
         // The portrait view sees a narrow slice past a wide crown, so the motes
-        // and rays live on the player's side of the tree and slowly turn after
-        // the camera. The rays always fall from the top left of the view, like
-        // the light from above: a picture-book sun, not the scene's real one.
+        // live on the player's side of the tree and slowly turn after the camera.
         private void FollowCamera(Camera view)
         {
             if (tree == null) return;
@@ -235,27 +211,9 @@ namespace FruitTree
             float target = Mathf.Atan2(toCamera.x, toCamera.z) * Mathf.Rad2Deg;
             moteYaw = float.IsNaN(moteYaw) ? target :
                 Mathf.LerpAngle(moteYaw, target, 1f - Mathf.Exp(-Time.unscaledDeltaTime / MoteFollowSeconds * 3f));
-            raysSettled = RaysSettled(Mathf.DeltaAngle(moteYaw, target));
             Quaternion turn = Quaternion.Euler(0f, moteYaw, 0f);
             if (moteRenderer != null) moteRenderer.transform.rotation = turn;
-            foreach (Shaft shaft in shafts)
-            {
-                shaft.Axis = turn * shaft.LocalAxis;
-                shaft.Transform.position = origin + turn * shaft.LocalThrough - shaft.Axis * shaft.Above;
-                Face(shaft, view.transform.position);
-            }
         }
-
-        /// <summary>
-        /// 1 while the rays are where the view wants them, 0 once they trail it far:
-        /// a quick turn dims them instead of sweeping them across the screen, and
-        /// they glow back softly when they have caught up. The slow idle drift
-        /// stays well inside the first few degrees.
-        /// </summary>
-        public static float RaysSettled(float degreesBehind) =>
-            1f - Mathf.SmoothStep(0f, 1f, (Mathf.Abs(degreesBehind) - RaysSteadyDegrees) / RaysFadeDegrees);
-
-        public const float RaysSteadyDegrees = 6f, RaysFadeDegrees = 22f;
 
         /// <summary>Stretches the screen light over this camera's view (previews call it for their own frame).</summary>
         public void FitScreenLight(Camera view)
@@ -285,8 +243,8 @@ namespace FruitTree
 
         private void BuildScreenLight()
         {
-            if (shaftSource == null) shaftSource = Resources.Load<Material>("MomentMaterial");
-            if (shaftSource == null) return;
+            if (momentSource == null) momentSource = Resources.Load<Material>("MomentMaterial");
+            if (momentSource == null) return;
             leakMesh = BuildScreenMesh("Light From Above", (x, y) =>
             {
                 // Brightest above the top left, falling softly down the view.
@@ -308,7 +266,7 @@ namespace FruitTree
 
         private Material ScreenMaterial(string name, UnityEngine.Rendering.BlendMode destination)
         {
-            var material = new Material(shaftSource) { name = name };
+            var material = new Material(momentSource) { name = name };
             material.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
             material.SetFloat("_DstBlend", (float)destination);
             material.SetColor("_Color", Color.white);
@@ -378,7 +336,7 @@ namespace FruitTree
             sunKnown = true;
         }
 
-        /// <summary>Lays the rays and motes around the tree now on screen.</summary>
+        /// <summary>Lays the motes around the tree now on screen.</summary>
         public void Place()
         {
             if (tree == null) return;
@@ -386,94 +344,10 @@ namespace FruitTree
             Renderer crown = leaves != null ? leaves.GetComponent<Renderer>() : null;
             Bounds bounds = crown != null ? crown.bounds :
                 new Bounds(tree.transform.position + Vector3.up * 3f, new Vector3(5f, 4f, 5f));
-            PlaceShafts(bounds);
             PlaceMotes(bounds);
+            moteYaw = float.NaN;
             fruitSkins.Clear();
             fruitLevel = -1f;
-        }
-
-        private void PlaceShafts(Bounds crown)
-        {
-            if (shaftSource == null) return;
-            if (shaftMesh == null) shaftMesh = BuildShaftMesh();
-            while (shafts.Count < ShaftCount)
-            {
-                var go = new GameObject("Light Ray", typeof(MeshFilter), typeof(MeshRenderer));
-                go.transform.SetParent(transform, false);
-                go.GetComponent<MeshFilter>().sharedMesh = shaftMesh;
-                var material = new Material(shaftSource) { name = "Runtime Light Ray" };
-                material.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
-                material.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.One);
-                material.SetColor("_Color", Color.white);
-                var renderer = go.GetComponent<MeshRenderer>();
-                renderer.sharedMaterial = material;
-                renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                renderer.receiveShadows = false;
-                shafts.Add(new Shaft { Transform = go.transform, Material = material });
-            }
-            float radius = Mathf.Max(crown.extents.x, crown.extents.z);
-            Vector3 center = crown.center - tree.transform.position;
-            for (int i = 0; i < shafts.Count; i++)
-            {
-                Shaft shaft = shafts[i];
-                // Local +Z faces the camera. Each ray crosses the front of the
-                // crown at its own spot, falling right and towards the player,
-                // and carries on down to the grass.
-                float spread = (i + (float)random.NextDouble() * .7f) / shafts.Count - .5f;
-                float angle = Mathf.PI * .5f + spread * Mathf.PI * .9f;
-                float reach = radius * Mathf.Lerp(.55f, 1f, (float)random.NextDouble());
-                shaft.LocalThrough = center + new Vector3(Mathf.Cos(angle) * reach,
-                    crown.extents.y * Mathf.Lerp(-.15f, .5f, (float)random.NextDouble()), Mathf.Sin(angle) * reach);
-                // Seen from +Z, the screen's right is local -X.
-                shaft.LocalAxis = new Vector3(-Mathf.Lerp(.28f, .46f, (float)random.NextDouble()), -1f, .22f).normalized;
-                shaft.Above = crown.extents.y + 3.5f;
-                float below = Mathf.Max(1f, (shaft.LocalThrough.y - (crown.min.y - tree.transform.position.y)) / -shaft.LocalAxis.y);
-                float width = radius * Mathf.Lerp(.2f, .42f, (float)random.NextDouble());
-                shaft.Phase = (float)random.NextDouble() * 6.28f;
-                shaft.Transform.localScale = new Vector3(width, shaft.Above + below, 1f);
-            }
-            moteYaw = float.NaN;
-        }
-
-        // A ray is a flat strip that turns about its own length to face the
-        // player, so it never shows its thin edge.
-        private static void Face(Shaft shaft, Vector3 eye)
-        {
-            Vector3 toEye = eye - shaft.Transform.position;
-            Vector3 across = Vector3.ProjectOnPlane(toEye, shaft.Axis);
-            if (across.sqrMagnitude < 1e-4f) return;
-            shaft.Transform.rotation = Quaternion.LookRotation(-across.normalized, -shaft.Axis);
-        }
-
-        /// <summary>
-        /// A strip one unit wide hanging one unit down its local -Y, brightest
-        /// a third of the way down and fading out at both ends.
-        /// </summary>
-        public static Mesh BuildShaftMesh()
-        {
-            float[] along = { 0f, .12f, .32f, .6f, .82f, 1f };
-            float[] alpha = { 0f, .55f, 1f, .75f, .35f, 0f };
-            var vertices = new Vector3[along.Length * 2];
-            var uvs = new Vector2[vertices.Length];
-            var colors = new Color[vertices.Length];
-            var triangles = new int[(along.Length - 1) * 6];
-            for (int row = 0; row < along.Length; row++)
-            {
-                for (int side = 0; side < 2; side++)
-                {
-                    int v = row * 2 + side;
-                    vertices[v] = new Vector3(side - .5f, -along[row], 0f);
-                    uvs[v] = new Vector2(1f, side);
-                    colors[v] = new Color(ShaftColor.r, ShaftColor.g, ShaftColor.b, alpha[row] * .3f);
-                }
-                if (row == 0) continue;
-                int t = (row - 1) * 6, a = (row - 1) * 2;
-                triangles[t] = a; triangles[t + 1] = a + 1; triangles[t + 2] = a + 2;
-                triangles[t + 3] = a + 1; triangles[t + 4] = a + 3; triangles[t + 5] = a + 2;
-            }
-            var mesh = new Mesh { name = "Light Ray", vertices = vertices, uv = uvs, colors = colors, triangles = triangles };
-            mesh.bounds = new Bounds(new Vector3(0f, -.5f, 0f), new Vector3(1f, 1f, 1f));
-            return mesh;
         }
 
         private void PlaceMotes(Bounds crown)

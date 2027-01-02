@@ -140,6 +140,13 @@ namespace FruitTree
         public static readonly int WeatherDimId = Shader.PropertyToID("_WeatherDim");
         /// <summary>Towards the sun for the painted sky (clouds and hill faces lit on its side), strength in w.</summary>
         public static readonly int SkySunId = Shader.PropertyToID("_SkySunDir");
+        /// <summary>Where the square meadow melts into the horizon haze: from x out to its edge y.</summary>
+        public static readonly int MeadowEdgeId = Shader.PropertyToID("_MeadowEdge");
+        /// <summary>The haze begins beyond the far trees and is whole at the ground's edge.</summary>
+        public const float EdgeHazeFrom = 29f;
+        public static Vector4 MeadowEdge => new Vector4(EdgeHazeFrom, HorizonPhoto.GroundEdge, 0f, 0f);
+        /// <summary>Clear air reaches past the meadow's edge; the edge haze hides it instead.</summary>
+        public const float FarthestFog = 90f;
 
         /// <summary>Applies weather light over the theme without rebuilding anything.</summary>
         public void SetWeatherLook(Color tint, float sunScale, float fogScale, float flash, float veil = 0f)
@@ -553,9 +560,11 @@ namespace FruitTree
             Palette destination = Palette.FromTheme(theme);
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
-            // Ground mesh ends at 35m along its nearest edges. Full fog must
-            // take effect before that edge or the sky shows a sharp,
-            // horizontal green cut-off on portrait devices.
+            // Ground mesh ends at 35m along its nearest edges. The ground melts
+            // into the haze towards that edge (MeadowEdge), so the sky never
+            // shows a sharp horizontal green cut-off, and the far land strip
+            // stands on the meadow instead of over a flat band of fog.
+            Shader.SetGlobalVector(MeadowEdgeId, MeadowEdge);
             RenderSettings.fogStartDistance = 16f;
             RenderSettings.fogEndDistance = 33f;
             // Initial scene preparation must be immediate (including Editor tests).
@@ -661,7 +670,7 @@ namespace FruitTree
 
         private void ApplyFogRange()
         {
-            // Never past 33 m: the ground mesh edge must stay hidden in any weather.
+            // The ground's edge is hidden by the edge haze, not by the fog.
             float factor = FogFactor(weatherFog, dayFog);
             RenderSettings.fogStartDistance = FogStart(factor, weatherVeil);
             RenderSettings.fogEndDistance = FogEnd(factor);
@@ -675,10 +684,14 @@ namespace FruitTree
             Mathf.Min(30f, 16f * factor) * (1f - .55f * Mathf.Clamp01(veil));
 
         /// <summary>
-        /// Where the fog is whole: never past 33 m, and never so close that the
-        /// fruit on the far side of the crown is lost in a misty dawn.
+        /// Where the fog is whole: never so close that the fruit on the far
+        /// side of the crown is lost in a misty dawn. Clear air reaches past
+        /// the meadow's edge (twice over: forty metres of clear air are hardly
+        /// hazy), so the meadow stays green out to its hazy rim instead of
+        /// ending in a flat band of fog under the far land.
         /// </summary>
-        public static float FogEnd(float factor) => Mathf.Clamp(33f * factor, 15f, 33f);
+        public static float FogEnd(float factor) =>
+            Mathf.Clamp(33f * factor * Mathf.Max(factor, 1f), 15f, FarthestFog);
 
         // Textured ground for the theme; the old low-poly landmarks stay hidden.
         private void ApplyPhotoScene(EnvironmentTheme theme)
