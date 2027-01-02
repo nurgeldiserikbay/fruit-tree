@@ -91,14 +91,14 @@ namespace FruitTree
             }
             if (nameText == null)
             {
-                nameText = NewText("Row Name", UiStyle.TitleFont, 38, UiStyle.ButtonInk, TextAnchor.MiddleLeft);
+                nameText = NewText("Row Name", UiStyle.LabelFont, 38, UiStyle.Ink, TextAnchor.MiddleLeft);
                 nameText.resizeTextForBestFit = true;
                 nameText.resizeTextMinSize = 22;
                 nameText.resizeTextMaxSize = 38;
             }
             if (valueText == null)
             {
-                valueText = NewText("Row Value", UiPolish.Font, 32, UiStyle.Accent, TextAnchor.MiddleRight);
+                valueText = NewText("Row Value", UiStyle.LabelFont, 32, UiStyle.Muted, TextAnchor.MiddleRight);
                 valueText.resizeTextForBestFit = true;
                 valueText.resizeTextMinSize = 18;
                 valueText.resizeTextMaxSize = 32;
@@ -178,11 +178,13 @@ namespace FruitTree
             Split(shownText, out string title, out string value);
             nameText.text = title;
             string glyph = Glyph(name, value, out Color tint);
-            badge.color = Color.Lerp(tint, Color.white, .12f);
-            badge.BottomColor = Color.Lerp(tint, Color.black, .1f);
-            badge.SetLip(Color.Lerp(tint, Color.black, .3f), 4f);
+            UiStyle.PaintBadge(badge, tint);
             Text badgeIcon = badge.GetComponentInChildren<Text>(true);
-            if (badgeIcon != null) badgeIcon.text = glyph;
+            if (badgeIcon != null)
+            {
+                badgeIcon.text = glyph;
+                badgeIcon.color = UiStyle.BadgeInk(tint);
+            }
 
             bool isSwitch = value == "ON" || value == "OFF";
             switchOn = value == "ON";
@@ -192,9 +194,9 @@ namespace FruitTree
             valueText.text = value == null ? "" : Sentence(value);
             if (isSwitch)
             {
-                UiStyle.Colors(switchOn ? ButtonLook.Green : ButtonLook.Disabled, out Color top, out Color bottom, out _, out _);
-                track.color = switchOn ? bottom : new Color(.86f, .83f, .76f);
-                track.BottomColor = switchOn ? top : new Color(.90f, .88f, .82f);
+                UiStyle.Colors(ButtonLook.Green, out Color top, out Color bottom, out _, out _);
+                track.color = switchOn ? bottom : new Color(.84f, .83f, .78f);
+                track.BottomColor = switchOn ? top : new Color(.88f, .87f, .83f);
                 MoveKnob(knobAt < 0f);
             }
             Layout();
@@ -220,7 +222,7 @@ namespace FruitTree
             badgeRect.anchoredPosition = new Vector2(20f, 0f);
             badge.CornerRadius = side * .5f;
             Text badgeIcon = badge.GetComponentInChildren<Text>(true);
-            if (badgeIcon != null) badgeIcon.fontSize = Mathf.RoundToInt(side * .62f);
+            if (badgeIcon != null) badgeIcon.fontSize = Mathf.RoundToInt(side * .56f);
 
             float right = track.gameObject.activeSelf ? SwitchWidth + 40f :
                 chevron.gameObject.activeSelf ? 80f : 0f;

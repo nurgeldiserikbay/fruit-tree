@@ -6,13 +6,13 @@ using UnityEngine.UI;
 namespace FruitTree
 {
     /// <summary>
-    /// A softer, more finished interface without touching the scene file: a rounded
+    /// A softer, more finished interface without touching the scene file: a clean
     /// font, soft shadows under buttons, a gentle press, and the GRAPHICS setting.
     /// </summary>
     public static class UiPolish
     {
-        public const string FontPath = "Fonts/VarelaRound-Regular";
-        private static readonly Color ButtonShadow = new Color(0f, 0f, 0f, .22f);
+        public const string FontPath = "Fonts/Manrope-Medium";
+        private static readonly Color ButtonShadow = new Color(.08f, .12f, .04f, .18f);
         private static Font font;
 
         public static Font Font => font != null ? font : font = Resources.Load<Font>(FontPath);

@@ -170,6 +170,26 @@ The user chose to move to URP, and to use a real HDRI sky (Poly Haven, CC0) whos
    - Previews now run under their own product name, so they never touch the saves of the game on this computer.
    - Left: on the Galaxy A51 and the Redmi Note 13 Pro, the real frame rate, whether and when the budget steps down (`[FrameBudget]` in logcat), and the moods on their screens.
 
+## Light frosted glass UI and a whole-tree home (2027-01-02)
+
+- [x] The user: the UI did not match the picture. The screenshots should make a player want to play. Chosen from two mockups: A, light frosted glass. Also chosen: the whole tree on the home screen.
+  - **Home camera:** the home screen shows the whole tree from across the meadow. The title is in the sky above the crown and the foot is above the buttons (`OrbitPickingCamera.HomeFraming`).
+    - Play glides in to the branches (1.4 s, eased) and Main Menu glides back out. With minimal motion it snaps.
+    - The camera takes no touches at home or while gliding. The garden close-up is never the home view.
+  - **Style (`UiStyle`):**
+    - Frosted glass over the orchard: soft white, a bright edge and a faint halo (`ButtonLook.Glass`, `PaintGlass`, `GlassText`).
+    - Windows are warm milky cards with a white edge. The main action is a cream pill with deep green words; card actions are sage green.
+    - Flat faces with soft shadows, no chunky rims or gloss. Icon badges are pale washes of their colour.
+  - **Fonts:** Fraunces SemiBold for titles, Manrope Bold for buttons, rows and counters, Manrope Medium for text (OFL, licences next to the fonts). Sniglet and Varela Round are gone.
+  - **`RoundedPanel`:** a see-through face gets its shadow and outline as rings round it, so nothing shows through the glass. Shadows fade out softly.
+  - **Home:**
+    - The title "Fruit Tree" is set in type over a soft dark glow, with "A QUIET ORCHARD" under it (the painted logo stays only for branding). Soft shades fade in at the top and the bottom, past the safe area, in place of the flat veil.
+    - Below: a glass progress pill, the cream Play pill, and four square glass tiles (My Trees, Garden, Settings, How to Play) that fit any screen width.
+    - Settings, help and privacy hide the home screen while they are open.
+  - **HUD:** a glass counter pill with a thin white progress line, round glass buttons, a glass hint and a glass Find button. The tree name is quiet white text.
+  - **Other windows:** window titles lose the leaf ornaments. Pause has a sage Continue and quiet cream rows.
+  - **Checks:** EditMode 298/298, PlayMode 16/16. All 11 screens previewed (noon and 11:00, clear).
+
 ## Brighter, fresher picture (2027-01-02)
 
 - [x] The user: the game is too dark, and the screenshots should make a player want to play. Chosen: keep following the phone's clock, but make every hour brighter, above all dusk and night (the user had tested at 20:40).

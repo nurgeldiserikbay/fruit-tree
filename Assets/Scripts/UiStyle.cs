@@ -4,32 +4,51 @@ using UnityEngine.UI;
 
 namespace FruitTree
 {
-    /// <summary>The kinds of raised button in the storybook style.</summary>
-    public enum ButtonLook { Primary, Green, Sky, Sun, Cream, Disabled }
+    /// <summary>
+    /// The kinds of button: Primary (the one main action, a cream pill), Green and
+    /// Sky (actions on a card), Sun (the highlighted choice), Cream (the quiet rest
+    /// of a card), Glass (frosted, over the orchard itself) and Disabled.
+    /// </summary>
+    public enum ButtonLook { Primary, Green, Sky, Sun, Cream, Disabled, Glass }
 
     /// <summary>
-    /// The one look shared by every menu: cream paper cards with a warm edge,
-    /// chunky raised buttons (orange for the main action, green for places to go,
-    /// cream for the rest), a rounded display font and simple icons. Everything
-    /// is drawn from vertex colours and fonts, without sprites.
+    /// The one look shared by every menu, light frosted glass: the orchard shows
+    /// through soft white glass over the scene, windows are warm milky cards,
+    /// the main action is a cream pill with deep green words. Titles are set in
+    /// a soft serif (Fraunces), everything else in a clean sans (Manrope), with
+    /// simple rounded icons. Everything is drawn from vertex colours and fonts,
+    /// without sprites.
     /// </summary>
     public static class UiStyle
     {
-        public const string TitleFontPath = "Fonts/Sniglet-ExtraBold";
+        public const string TitleFontPath = "Fonts/Fraunces-SemiBold";
+        public const string LabelFontPath = "Fonts/Manrope-Bold";
         public const string IconFontPath = "Fonts/MaterialIconsRound-Regular";
 
-        // Paper and ink.
-        public static readonly Color Veil = new Color(.07f, .10f, .05f, .46f);
-        public static readonly Color Paper = new Color(1f, .976f, .918f, 1f);
-        public static readonly Color PaperBottom = new Color(.985f, .945f, .858f, 1f);
-        public static readonly Color PaperEdge = new Color(.83f, .70f, .50f, 1f);
-        public static readonly Color PaperShade = new Color(.95f, .91f, .82f, 1f);
-        public static readonly Color Title = new Color(.30f, .50f, .18f, 1f);
-        public static readonly Color Ink = new Color(.33f, .29f, .20f, 1f);
-        public static readonly Color Muted = new Color(.58f, .52f, .40f, 1f);
-        public static readonly Color Accent = new Color(.84f, .46f, .14f, 1f);
-        public static readonly Color ButtonInk = new Color(.30f, .42f, .18f, 1f);
-        public static readonly Color Track = new Color(.89f, .83f, .70f, 1f);
+        // Cards and ink.
+        public static readonly Color Veil = new Color(.04f, .06f, .03f, .30f);
+        public static readonly Color Paper = new Color(1f, .984f, .95f, .93f);
+        public static readonly Color PaperBottom = new Color(.988f, .965f, .918f, .93f);
+        public static readonly Color PaperEdge = new Color(1f, 1f, 1f, .75f);
+        public static readonly Color PaperShade = new Color(.95f, .93f, .87f, 1f);
+        public static readonly Color Title = new Color(.18f, .29f, .12f, 1f);
+        public static readonly Color Ink = new Color(.18f, .23f, .14f, 1f);
+        public static readonly Color Muted = new Color(.48f, .48f, .38f, 1f);
+        public static readonly Color Accent = new Color(.78f, .53f, .18f, 1f);
+        public static readonly Color ButtonInk = new Color(.18f, .29f, .12f, 1f);
+        public static readonly Color Track = new Color(.24f, .27f, .16f, .14f);
+        /// <summary>A quiet line between rows on a card.</summary>
+        public static readonly Color Divider = new Color(.24f, .27f, .16f, .12f);
+
+        // Frosted glass over the orchard.
+        public static readonly Color GlassTop = new Color(1f, 1f, 1f, .24f);
+        public static readonly Color GlassBottom = new Color(1f, 1f, 1f, .15f);
+        public static readonly Color GlassEdge = new Color(1f, 1f, 1f, .5f);
+        public static readonly Color GlassShadow = new Color(.08f, .14f, .04f, .16f);
+        /// <summary>White words on glass keep a soft dark halo so they read over bright leaves and sky.</summary>
+        public static readonly Color GlassInk = Color.white;
+        /// <summary>The main action's cream pill.</summary>
+        public static readonly Color Cream = new Color(1f, .969f, .91f, 1f);
 
         // Icon badge colours.
         public static readonly Color Orange = new Color(.98f, .62f, .27f, 1f);
@@ -52,11 +71,11 @@ namespace FruitTree
             Pinch = "\ueb38", Tap = "\ue913", Flower = "\ue545", Refresh = "\ue5d5", TimerOff = "\ue426",
             Leaf2 = "\uea35", Water = "\ue798", Sun = "\ue430", Seed = "\uf205";
 
-        private static Font titleFont, iconFont;
+        private static Font titleFont, labelFont, iconFont;
         private static readonly Dictionary<Color, Texture2D> fruitIcons = new Dictionary<Color, Texture2D>();
-        private static Texture2D glow;
+        private static Texture2D glow, fade;
 
-        /// <summary>The chunky rounded display font for titles and buttons.</summary>
+        /// <summary>The soft serif for titles.</summary>
         public static Font TitleFont
         {
             get
@@ -66,60 +85,106 @@ namespace FruitTree
             }
         }
 
+        /// <summary>The bold sans for buttons, rows and counters.</summary>
+        public static Font LabelFont
+        {
+            get
+            {
+                if (labelFont == null) labelFont = Resources.Load<Font>(LabelFontPath);
+                return labelFont != null ? labelFont : UiPolish.Font;
+            }
+        }
+
         public static Font IconFont => iconFont != null ? iconFont : iconFont = Resources.Load<Font>(IconFontPath);
 
-        /// <summary>Face top, face bottom, rim and label colours of a button look.</summary>
-        public static void Colors(ButtonLook look, out Color top, out Color bottom, out Color lip, out Color label)
+        /// <summary>Face top, face bottom, edge and label colours of a button look.</summary>
+        public static void Colors(ButtonLook look, out Color top, out Color bottom, out Color edge, out Color label)
         {
             switch (look)
             {
                 case ButtonLook.Primary:
-                    top = new Color(1f, .74f, .32f); bottom = new Color(.98f, .52f, .20f);
-                    lip = new Color(.78f, .34f, .12f); label = Color.white; break;
+                    top = new Color(1f, .978f, .935f); bottom = Cream;
+                    edge = Color.clear; label = ButtonInk; break;
                 case ButtonLook.Green:
-                    top = new Color(.60f, .82f, .36f); bottom = new Color(.40f, .66f, .24f);
-                    lip = new Color(.26f, .46f, .15f); label = Color.white; break;
+                    top = new Color(.49f, .65f, .35f); bottom = new Color(.41f, .57f, .28f);
+                    edge = Color.clear; label = Color.white; break;
                 case ButtonLook.Sky:
-                    top = new Color(.47f, .80f, .86f); bottom = new Color(.28f, .63f, .75f);
-                    lip = new Color(.16f, .44f, .56f); label = Color.white; break;
+                    top = new Color(.45f, .65f, .76f); bottom = new Color(.37f, .56f, .68f);
+                    edge = Color.clear; label = Color.white; break;
                 case ButtonLook.Sun:
-                    top = new Color(1f, .91f, .50f); bottom = new Color(.98f, .78f, .30f);
-                    lip = new Color(.80f, .58f, .18f); label = Ink; break;
+                    top = new Color(.99f, .88f, .62f); bottom = new Color(.95f, .79f, .49f);
+                    edge = Color.clear; label = Ink; break;
                 case ButtonLook.Disabled:
-                    top = new Color(.91f, .89f, .83f); bottom = new Color(.85f, .83f, .77f);
-                    lip = new Color(.71f, .69f, .62f); label = new Color(.60f, .58f, .52f); break;
+                    top = new Color(.24f, .27f, .16f, .07f); bottom = new Color(.24f, .27f, .16f, .09f);
+                    edge = Color.clear; label = new Color(.55f, .55f, .47f); break;
+                case ButtonLook.Glass:
+                    top = GlassTop; bottom = GlassBottom;
+                    edge = GlassEdge; label = GlassInk; break;
                 default:
-                    top = new Color(1f, 1f, .975f); bottom = new Color(.975f, .94f, .86f);
-                    lip = new Color(.84f, .75f, .58f); label = ButtonInk; break;
+                    top = new Color(1f, 1f, 1f, .72f); bottom = new Color(1f, 1f, 1f, .6f);
+                    edge = new Color(.18f, .29f, .12f, .13f); label = ButtonInk; break;
             }
         }
 
-        /// <summary>Paints a raised button face in one of the looks.</summary>
+        /// <summary>
+        /// Paints a button face in one of the looks: flat and soft, with a gentle
+        /// shadow. <paramref name="lip"/> only sets how far the shadow falls.
+        /// </summary>
         public static void Paint(RoundedPanel face, ButtonLook look, float lip = 8f)
         {
             if (face == null) return;
-            Colors(look, out Color top, out Color bottom, out Color rim, out _);
+            Colors(look, out Color top, out Color bottom, out Color edge, out _);
             face.color = top;
             face.BottomColor = bottom;
-            face.SetLip(rim, lip);
-            face.SetOutline(Color.clear, 0f);
-            face.Gloss = look == ButtonLook.Cream || look == ButtonLook.Disabled ? .5f : .3f;
-            face.ShadowColor = new Color(.08f, .06f, .02f, .2f);
-            face.ShadowOffset = new Vector2(0f, -7f);
+            face.SetLip(Color.clear, 0f);
+            face.SetOutline(edge, edge.a > 0f ? 2f : 0f);
+            face.Gloss = look == ButtonLook.Glass ? .1f : 0f;
+            bool flat = look == ButtonLook.Cream || look == ButtonLook.Disabled;
+            face.ShadowColor = look == ButtonLook.Glass ? GlassShadow :
+                flat ? Color.clear : new Color(.16f, .12f, .04f, .22f);
+            face.ShadowOffset = new Vector2(0f, -Mathf.Max(4f, lip));
         }
 
-        /// <summary>Cream paper with a warm edge and a soft shadow: the surface of every window.</summary>
+        /// <summary>A warm milky card with a white edge and a soft shadow: the surface of every window.</summary>
         public static void PaintCard(RoundedPanel card, float radius = 56f)
         {
             if (card == null) return;
             card.color = Paper;
             card.BottomColor = PaperBottom;
             card.SetLip(Color.clear, 0f);
-            card.SetOutline(PaperEdge, 5f);
+            card.SetOutline(PaperEdge, 3f);
             card.Gloss = 0f;
-            card.ShadowColor = new Color(.10f, .07f, .02f, .32f);
-            card.ShadowOffset = new Vector2(0f, -12f);
+            card.ShadowColor = new Color(.08f, .12f, .04f, .22f);
+            card.ShadowOffset = new Vector2(0f, -14f);
             card.CornerRadius = radius;
+        }
+
+        /// <summary>Frosted glass over the orchard: soft white, a bright edge and a faint halo.</summary>
+        public static void PaintGlass(RoundedPanel panel, float radius = 48f)
+        {
+            if (panel == null) return;
+            panel.color = GlassTop;
+            panel.BottomColor = GlassBottom;
+            panel.SetLip(Color.clear, 0f);
+            panel.SetOutline(GlassEdge, 2f);
+            panel.Gloss = .1f;
+            panel.ShadowColor = GlassShadow;
+            panel.ShadowOffset = new Vector2(0f, -8f);
+            panel.CornerRadius = radius;
+        }
+
+        /// <summary>White words for glass, with a soft dark halo so they read over leaves and sky.</summary>
+        public static void GlassText(Text text, Font font, int size)
+        {
+            if (text == null) return;
+            text.font = font;
+            text.color = GlassInk;
+            if (size > 0)
+            {
+                text.fontSize = size;
+                text.resizeTextMaxSize = size;
+            }
+            SetShadow(text, true, .38f);
         }
 
         /// <summary>A flat inset panel on a card, such as a diary page.</summary>
@@ -149,10 +214,11 @@ namespace FruitTree
             Text label = MainLabel(button.transform);
             if (label != null)
             {
-                label.font = TitleFont;
+                label.font = LabelFont;
                 label.color = ink;
                 if (labelSize > 0) label.fontSize = labelSize;
-                SetShadow(label, ink == Color.white);
+                // A white label keeps a soft halo; on glass a stronger one, over bright leaves.
+                SetShadow(label, ink == Color.white, look == ButtonLook.Glass ? .38f : .18f);
             }
             IconLabel layout = button.GetComponent<IconLabel>();
             if (glyph != null && label != null)
@@ -173,7 +239,7 @@ namespace FruitTree
             if (label != null)
             {
                 label.color = ink;
-                SetShadow(label, ink == Color.white);
+                SetShadow(label, ink == Color.white, look == ButtonLook.Glass ? .38f : .18f);
             }
             IconLabel layout = button.GetComponent<IconLabel>();
             if (layout != null) layout.SetColor(ink);
@@ -213,11 +279,11 @@ namespace FruitTree
             }
             if (shadow == null) shadow = text.gameObject.AddComponent<Shadow>();
             shadow.enabled = true;
-            shadow.effectColor = new Color(0f, 0f, 0f, alpha);
-            shadow.effectDistance = new Vector2(0f, -3f);
+            shadow.effectColor = new Color(.04f, .08f, .02f, alpha);
+            shadow.effectDistance = new Vector2(0f, -2f);
         }
 
-        /// <summary>A window title: display font, leaf green, title case.</summary>
+        /// <summary>A window title: the serif, deep leaf green, title case.</summary>
         public static void StyleTitle(Text title, string words, int size = 72)
         {
             if (title == null) return;
@@ -307,7 +373,7 @@ namespace FruitTree
             return text;
         }
 
-        /// <summary>A round coloured badge with a white icon, sized <paramref name="side"/> units.</summary>
+        /// <summary>A round pale badge with the icon in a deeper shade of <paramref name="tint"/>, sized <paramref name="side"/> units.</summary>
         public static RoundedPanel Badge(Transform parent, string glyph, Color tint, float side, string name = "Badge")
         {
             var go = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(RoundedPanel));
@@ -317,14 +383,26 @@ namespace FruitTree
             var face = go.GetComponent<RoundedPanel>();
             face.raycastTarget = false;
             face.CornerRadius = side * .5f;
-            face.color = Color.Lerp(tint, Color.white, .12f);
-            face.BottomColor = Color.Lerp(tint, Color.black, .1f);
-            face.SetLip(Color.Lerp(tint, Color.black, .3f), 4f);
-            face.Gloss = .28f;
-            Text icon = Icon(rect, glyph, Mathf.RoundToInt(side * .62f), Color.white);
+            PaintBadge(face, tint);
+            Text icon = Icon(rect, glyph, Mathf.RoundToInt(side * .56f), BadgeInk(tint));
             Fill(icon.rectTransform);
             return face;
         }
+
+        /// <summary>A badge's face: a pale wash of its colour.</summary>
+        public static void PaintBadge(RoundedPanel face, Color tint)
+        {
+            if (face == null) return;
+            face.color = Color.Lerp(tint, Color.white, .8f);
+            face.BottomColor = Color.Lerp(tint, Color.white, .72f);
+            face.SetLip(Color.clear, 0f);
+            face.SetOutline(Color.clear, 0f);
+            face.Gloss = 0f;
+            face.ShadowColor = Color.clear;
+        }
+
+        /// <summary>A badge's icon: its colour, deepened to read on the pale face.</summary>
+        public static Color BadgeInk(Color tint) => Color.Lerp(tint, new Color(.12f, .16f, .08f), .35f);
 
         public static void Fill(RectTransform rect)
         {
@@ -408,6 +486,29 @@ namespace FruitTree
                 glow.SetPixels32(pixels);
                 glow.Apply(false, true);
                 return glow;
+            }
+        }
+
+        /// <summary>White, solid at the bottom and fading smoothly to nothing at the top: a soft shade for a screen edge.</summary>
+        public static Texture2D Fade
+        {
+            get
+            {
+                if (fade != null) return fade;
+                const int height = 64;
+                fade = new Texture2D(1, height, TextureFormat.RGBA32, false)
+                {
+                    name = "Soft Fade", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear
+                };
+                var pixels = new Color32[height];
+                for (int y = 0; y < height; y++)
+                {
+                    float a = Mathf.SmoothStep(1f, 0f, (y + .5f) / height);
+                    pixels[y] = new Color(1f, 1f, 1f, a);
+                }
+                fade.SetPixels32(pixels);
+                fade.Apply(false, true);
+                return fade;
             }
         }
     }

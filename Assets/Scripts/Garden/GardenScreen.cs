@@ -42,7 +42,6 @@ namespace FruitTree.Garden
             UiStyle.PaintCard(top.GetComponent<RoundedPanel>(), 48f);
             Text title = screen.Label("Garden Title", top, "", 64, UiStyle.Title, new Vector2(.05f, .66f), new Vector2(.95f, .96f));
             UiStyle.StyleTitle(title, "My Garden", 64);
-            UiSkin.Decorate(title);
             screen.bedLabel = screen.Label("Garden Bed", top, "", 32, UiStyle.Muted, new Vector2(.05f, .52f), new Vector2(.95f, .68f));
             screen.nameLabel = screen.Label("Garden Tree Name", top, "", 40, UiStyle.Accent, new Vector2(.05f, .30f), new Vector2(.95f, .54f));
             screen.nameLabel.font = UiStyle.TitleFont;
@@ -83,7 +82,7 @@ namespace FruitTree.Garden
             badgeRect.pivot = new Vector2(0f, .5f);
             badgeRect.anchoredPosition = new Vector2(22f, 0f);
             screen.seedsLabel = screen.Label("Garden Seeds", seedsCard, "", 36, UiStyle.ButtonInk, new Vector2(.3f, 0f), new Vector2(.95f, 1f));
-            screen.seedsLabel.font = UiStyle.TitleFont;
+            screen.seedsLabel.font = UiStyle.LabelFont;
 
             screen.BuildSeedPicker(rect, back);
             UiPolish.Apply(root);
@@ -137,7 +136,6 @@ namespace FruitTree.Garden
             UiStyle.PaintCard(pickerCard.GetComponent<RoundedPanel>());
             Text seedTitle = Label("Seed Title", pickerRect, "", 64, UiStyle.Title, new Vector2(.06f, .86f), new Vector2(.94f, .94f));
             UiStyle.StyleTitle(seedTitle, "Plant a Seed", 66);
-            UiSkin.Decorate(seedTitle);
             Label("Seed Subtitle", pickerRect, "It grows by itself. Watering is a kind extra, never a must.",
                 28, UiStyle.Muted, new Vector2(.06f, .80f), new Vector2(.94f, .86f)).horizontalOverflow = HorizontalWrapMode.Wrap;
             var list = new GameObject("Seed List", typeof(RectTransform));

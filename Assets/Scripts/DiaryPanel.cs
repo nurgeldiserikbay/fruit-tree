@@ -79,7 +79,6 @@ namespace FruitTree
             Text title = panel.Label("Title", root, "", 64, UiStyle.Title, TextAnchor.MiddleCenter,
                 new Vector2(.12f, .785f), new Vector2(.88f, .845f));
             UiStyle.StyleTitle(title, "Diary", 68);
-            UiSkin.Decorate(title);
             panel.Label("Subtitle", root, "Small moments seen in the orchard", 30, UiStyle.Muted, TextAnchor.MiddleCenter,
                 new Vector2(.12f, .748f), new Vector2(.88f, .78f));
 

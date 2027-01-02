@@ -137,7 +137,6 @@ namespace FruitTree
             Text title = panel.Label("Title", root, "", 60, UiStyle.Title, TextAnchor.MiddleCenter,
                 new Vector2(.12f, .6f), new Vector2(.88f, .65f));
             UiStyle.StyleTitle(title, "Calm", 64);
-            UiSkin.Decorate(title);
 
             if (panel.weather != null)
             {
@@ -209,7 +208,7 @@ namespace FruitTree
         {
             Text heading = Label(title + " Heading", root, SettingRow.Sentence(title), 32, UiStyle.Muted, TextAnchor.MiddleLeft,
                 new Vector2(.12f, y), new Vector2(.88f, y + .027f));
-            heading.font = UiStyle.TitleFont;
+            heading.font = UiStyle.LabelFont;
         }
 
         private void ChipRow(RectTransform root, ChipGroup group, float y, string[] titles, int[] values,
@@ -227,7 +226,7 @@ namespace FruitTree
                 button.targetGraphic = face;
                 Text label = Label(titles[i] + " Label", chip, SettingRow.Sentence(titles[i]), labelSize + 2, UiStyle.ButtonInk,
                     TextAnchor.MiddleCenter, new Vector2(.06f, 0f), new Vector2(.94f, 1f));
-                label.font = UiStyle.TitleFont;
+                label.font = UiStyle.LabelFont;
                 UiStyle.NeutralTints(button);
                 int value = values[i];
                 group.Chips.Add((value, face, label));

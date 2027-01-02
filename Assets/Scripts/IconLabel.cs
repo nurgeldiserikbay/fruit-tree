@@ -90,7 +90,7 @@ namespace FruitTree
             if (icon != null && !string.IsNullOrEmpty(glyphOff))
                 icon.text = label.text.EndsWith("OFF", System.StringComparison.OrdinalIgnoreCase) ? glyphOff : glyphOn;
             bool hasIcon = icon != null && icon.gameObject.activeSelf;
-            float iconSide = hasIcon ? Mathf.Min(size.y * (stacked ? .4f : .5f), 84f) : 0f;
+            float iconSide = hasIcon ? Mathf.Min(size.y * (stacked ? .32f : .5f), 84f) : 0f;
             if (icon != null) icon.fontSize = Mathf.RoundToInt(iconSide);
 
             float room = size.x - Padding * 2f - (hasIcon && !stacked ? iconSide + Gap : 0f);
@@ -122,7 +122,7 @@ namespace FruitTree
             if (stacked)
             {
                 float lineHeight = fontSize * 1.25f;
-                float total = iconSide + 6f + lineHeight;
+                float total = iconSide + 12f + lineHeight;
                 glyph.anchoredPosition = new Vector2(0f, total * .5f - iconSide * .5f);
                 text.sizeDelta = new Vector2(width, lineHeight);
                 text.anchoredPosition = new Vector2(0f, -total * .5f + lineHeight * .5f);

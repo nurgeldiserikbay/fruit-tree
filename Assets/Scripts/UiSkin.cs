@@ -39,8 +39,10 @@ namespace FruitTree
         // the lower card's edges and buttons never peek out round the upper one.
         private void Layer()
         {
-            CoverBelow.On(flow.helpPanel, flow.settingsPanel);
-            CoverBelow.On(flow.privacyPanel, flow.settingsPanel);
+            // The home screen's title and tiles hide too, so only the orchard shows round a window.
+            CoverBelow.On(flow.helpPanel, flow.settingsPanel, flow.homePanel);
+            CoverBelow.On(flow.privacyPanel, flow.settingsPanel, flow.homePanel);
+            CoverBelow.On(flow.settingsPanel, flow.homePanel);
             if (flow.pause != null) CoverBelow.On(flow.settingsPanel, flow.pause.panel);
         }
 
@@ -50,112 +52,165 @@ namespace FruitTree
         {
             if (flow.homePanel == null) return;
             Transform home = flow.homePanel.transform;
+            // No flat veil: the orchard stays bright. A soft shade at the top and the
+            // bottom lets the white title and the glass buttons read.
             var veil = home.GetComponent<Image>();
-            if (veil != null) veil.color = new Color(.05f, .09f, .04f, .16f);
+            if (veil != null) veil.color = Color.clear;
+            Fade("Home Top Shade", home, new Vector2(0f, .72f), new Vector2(1f, 1f), new Color(.04f, .08f, .03f, .26f), true);
+            Fade("Home Bottom Shade", home, new Vector2(0f, 0f), new Vector2(1f, .42f), new Color(.06f, .09f, .03f, .44f), false);
 
             var hero = Find<RoundedPanel>(home, "Home Orchard Title Card");
             if (hero != null)
             {
                 hero.color = Color.clear;
                 hero.ShadowColor = Color.clear;
-                UiStyle.Anchor(hero.rectTransform, new Vector2(.03f, .655f), new Vector2(.97f, .965f));
-                var glow = new GameObject("Logo Glow", typeof(RectTransform), typeof(CanvasRenderer), typeof(RawImage));
-                var glowRect = glow.GetComponent<RectTransform>();
-                glowRect.SetParent(hero.transform, false);
-                glowRect.SetAsFirstSibling();
-                UiStyle.Anchor(glowRect, new Vector2(-.04f, .08f), new Vector2(1.04f, 1.12f));
-                var glowImage = glow.GetComponent<RawImage>();
-                glowImage.texture = UiStyle.Glow;
-                glowImage.color = new Color(1f, .98f, .9f, .62f);
-                glowImage.raycastTarget = false;
-                Transform logo = hero.transform.Find("Game Logo Area");
-                if (logo != null) UiStyle.Anchor((RectTransform)logo, new Vector2(0f, .27f), new Vector2(1f, 1f));
+                UiStyle.Anchor(hero.rectTransform, new Vector2(.04f, .79f), new Vector2(.96f, .95f));
             }
+            // A set title in place of the painted logo: the soft serif, white on the sky.
+            Text title = Find<Text>(home, "Game Logo");
+            if (title != null)
+            {
+                title.gameObject.SetActive(true);
+                title.text = "Fruit Tree";
+                UiStyle.Anchor(title.rectTransform, new Vector2(0f, .34f), new Vector2(1f, 1f));
+                title.alignment = TextAnchor.MiddleCenter;
+                title.resizeTextForBestFit = false;
+                UiStyle.GlassText(title, UiStyle.TitleFont, 136);
+                UiStyle.SetShadow(title, true, .45f);
+                // A soft dark glow behind the words, so white reads on a bright sky.
+                if (hero != null && hero.transform.Find("Title Glow") == null)
+                {
+                    var glow = new GameObject("Title Glow", typeof(RectTransform), typeof(CanvasRenderer), typeof(RawImage));
+                    var glowRect = glow.GetComponent<RectTransform>();
+                    glowRect.SetParent(hero.transform, false);
+                    glowRect.SetAsFirstSibling();
+                    UiStyle.Anchor(glowRect, new Vector2(.02f, .02f), new Vector2(.98f, 1.1f));
+                    var glowImage = glow.GetComponent<RawImage>();
+                    glowImage.texture = UiStyle.Glow;
+                    glowImage.color = new Color(.05f, .09f, .03f, .3f);
+                    glowImage.raycastTarget = false;
+                }
+            }
+            Text eyebrow = Find<Text>(home, "Home Eyebrow");
+            if (eyebrow != null) eyebrow.gameObject.SetActive(false);
             Text tagline = Find<Text>(home, "Home Tagline");
             if (tagline != null)
             {
-                UiStyle.Anchor(tagline.rectTransform, new Vector2(.04f, .03f), new Vector2(.96f, .27f));
-                UiStyle.StyleBody(tagline, Color.white, 42);
+                tagline.text = "A QUIET ORCHARD";
+                UiStyle.Anchor(tagline.rectTransform, new Vector2(.04f, .06f), new Vector2(.96f, .32f));
+                tagline.resizeTextForBestFit = false;
+                UiStyle.GlassText(tagline, UiStyle.LabelFont, 34);
                 UiStyle.SetShadow(tagline, true, .5f);
             }
 
             Text progress = flow.homeProgressLabel;
             if (progress != null)
             {
-                var chip = Shape("Home Progress Chip", home, new Vector2(.15f, .585f), new Vector2(.85f, .64f));
-                chip.transform.SetSiblingIndex(progress.transform.GetSiblingIndex());
-                UiStyle.PaintCard(chip, 40f);
-                chip.SetOutline(UiStyle.PaperEdge, 3f);
-                chip.ShadowOffset = new Vector2(0f, -6f);
-                UiStyle.Anchor(progress.rectTransform, new Vector2(.15f, .585f), new Vector2(.85f, .64f));
-                progress.rectTransform.offsetMin = new Vector2(96f, 0f);
+                var pill = Shape("Home Progress Chip", home, new Vector2(.16f, .272f), new Vector2(.84f, .31f));
+                pill.transform.SetSiblingIndex(progress.transform.GetSiblingIndex());
+                UiStyle.PaintGlass(pill, 40f);
+                UiStyle.Anchor(progress.rectTransform, new Vector2(.16f, .272f), new Vector2(.84f, .31f));
+                progress.rectTransform.offsetMin = new Vector2(84f, 0f);
                 progress.rectTransform.offsetMax = new Vector2(-28f, 0f);
-                UiStyle.StyleBody(progress, UiStyle.Ink, 32);
+                progress.resizeTextForBestFit = true;
+                progress.resizeTextMinSize = 20;
+                UiStyle.GlassText(progress, UiPolish.Font, 30);
                 progress.alignment = TextAnchor.MiddleCenter;
                 RawImage fruit = FruitBadge.Create(home, flow.orchard);
                 var fruitRect = fruit.rectTransform;
-                fruitRect.anchorMin = fruitRect.anchorMax = new Vector2(.15f, .6125f);
-                fruitRect.sizeDelta = new Vector2(76f, 76f);
-                fruitRect.anchoredPosition = new Vector2(56f, 2f);
+                fruitRect.anchorMin = fruitRect.anchorMax = new Vector2(.16f, .291f);
+                fruitRect.sizeDelta = new Vector2(56f, 56f);
+                fruitRect.anchoredPosition = new Vector2(50f, 1f);
             }
             Text footer = Find<Text>(home, "Home Footer");
-            if (footer != null)
-            {
-                UiStyle.Anchor(footer.rectTransform, new Vector2(.06f, .085f), new Vector2(.94f, .13f));
-                UiStyle.StyleBody(footer, new Color(1f, 1f, .95f, .92f), 27);
-                UiStyle.SetShadow(footer, true, .55f);
-            }
+            if (footer != null) footer.gameObject.SetActive(false);
             PanelEntrance.For(flow.homePanel);
             LayoutHome(home);
         }
 
+        /// <summary>Home tiles, left to right, and the words and icon on each.</summary>
+        private static readonly (string name, string words, string glyph)[] HomeTiles =
+        {
+            ("Home Collection", "My Trees", UiStyle.Park),
+            ("Home Garden", "Garden", UiStyle.Yard),
+            ("Home Settings", "Settings", UiStyle.Tune),
+            ("Home How To Play", "How to Play", UiStyle.Help)
+        };
+
         /// <summary>
-        /// Places and styles the home buttons: a big PLAY, MY TREES and MY GARDEN as
-        /// two tiles, SETTINGS and HOW TO PLAY side by side. Safe to call again
-        /// after MY GARDEN is added.
+        /// Places and styles the home buttons: a cream PLAY pill, and below it a row
+        /// of frosted glass tiles (MY TREES, GARDEN, SETTINGS, HOW TO PLAY). Safe to
+        /// call again after GARDEN is added.
         /// </summary>
         public static void LayoutHome(Transform home)
         {
             if (home == null) return;
             Button play = Find<Button>(home, "Home Play");
-            Button trees = Find<Button>(home, "Home Collection");
-            Button garden = Find<Button>(home, "Home Garden");
-            Button settings = Find<Button>(home, "Home Settings");
-            Button help = Find<Button>(home, "Home How To Play");
             if (play != null)
             {
-                UiStyle.Anchor((RectTransform)play.transform, new Vector2(.12f, .455f), new Vector2(.88f, .56f));
-                UiStyle.StyleButton(play, ButtonLook.Primary, UiStyle.Play, 68);
+                UiStyle.Anchor((RectTransform)play.transform, new Vector2(.13f, .183f), new Vector2(.87f, .253f));
+                UiStyle.StyleButton(play, ButtonLook.Primary, UiStyle.Play, 52);
+                if (play.targetGraphic is RoundedPanel face) face.CornerRadius = 84f;
             }
-            if (trees != null)
+            var tiles = new List<Button>();
+            foreach (var tile in HomeTiles)
             {
-                UiStyle.Anchor((RectTransform)trees.transform, new Vector2(.12f, .29f),
-                    new Vector2(garden != null ? .49f : .88f, .425f));
-                UiStyle.StyleButton(trees, ButtonLook.Green, UiStyle.Park, 44, garden != null);
+                Button button = Find<Button>(home, tile.name);
+                if (button != null) tiles.Add(button);
             }
-            if (garden != null)
+            // Square tiles spread evenly across the bottom, whether there are three or
+            // four, as wide as the screen allows and kept square on any screen shape.
+            const float left = .075f, right = .925f, middleHeight = .1f, gap = .028f;
+            float step = (right - left + gap) / Mathf.Max(1, tiles.Count);
+            for (int i = 0; i < tiles.Count; i++)
             {
-                UiStyle.Anchor((RectTransform)garden.transform, new Vector2(.51f, .29f), new Vector2(.88f, .425f));
-                UiStyle.StyleButton(garden, ButtonLook.Sky, UiStyle.Yard, 44, true);
-            }
-            if (settings != null)
-            {
-                UiStyle.Anchor((RectTransform)settings.transform, new Vector2(.12f, .18f), new Vector2(.49f, .255f));
-                UiStyle.StyleButton(settings, ButtonLook.Cream, UiStyle.Settings, 40);
-            }
-            if (help != null)
-            {
-                UiStyle.Anchor((RectTransform)help.transform, new Vector2(.51f, .18f), new Vector2(.88f, .255f));
-                UiStyle.StyleButton(help, ButtonLook.Cream, UiStyle.Help, 40);
+                Button button = tiles[i];
+                var rect = (RectTransform)button.transform;
+                rect.anchorMin = new Vector2(left + step * i, middleHeight);
+                rect.anchorMax = new Vector2(left + step * (i + 1) - gap, middleHeight);
+                rect.pivot = new Vector2(.5f, .5f);
+                rect.sizeDelta = Vector2.zero;
+                rect.anchoredPosition = Vector2.zero;
+                var square = button.GetComponent<AspectRatioFitter>();
+                if (square == null) square = button.gameObject.AddComponent<AspectRatioFitter>();
+                square.aspectMode = AspectRatioFitter.AspectMode.WidthControlsHeight;
+                square.aspectRatio = 1f;
+                foreach (var tile in HomeTiles)
+                {
+                    if (tile.name != button.name) continue;
+                    Text label = UiStyle.MainLabel(button.transform);
+                    if (label != null) label.text = tile.words;
+                    UiStyle.StyleButton(button, ButtonLook.Glass, tile.glyph, 26, true);
+                }
+                if (button.targetGraphic is RoundedPanel face) face.CornerRadius = 56f;
             }
             var entrance = home.GetComponent<PanelEntrance>();
             if (entrance != null)
             {
                 var items = new List<RectTransform>();
-                foreach (Button b in new[] { play, trees, garden, settings, help })
-                    if (b != null) items.Add((RectTransform)b.transform);
+                if (play != null) items.Add((RectTransform)play.transform);
+                foreach (Button b in tiles) items.Add((RectTransform)b.transform);
                 entrance.SetItems(items);
             }
+        }
+
+        /// <summary>A soft shade that fades out towards the middle of the screen, from the top or from the bottom.</summary>
+        private static void Fade(string name, Transform parent, Vector2 min, Vector2 max, Color shade, bool fromTop)
+        {
+            if (parent.Find(name) != null) return;
+            var go = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(RawImage));
+            var rect = go.GetComponent<RectTransform>();
+            rect.SetParent(parent, false);
+            rect.SetAsFirstSibling();
+            UiStyle.Anchor(rect, min, max);
+            // Past the safe area too, under the status bar and the gesture bar, so no edge shows.
+            if (fromTop) rect.offsetMax = new Vector2(0f, 240f);
+            else rect.offsetMin = new Vector2(0f, -240f);
+            var image = go.GetComponent<RawImage>();
+            image.texture = UiStyle.Fade;
+            image.color = shade;
+            image.raycastTarget = false;
+            if (fromTop) image.uvRect = new Rect(0f, 1f, 1f, -1f);
         }
 
         // ---------- Settings, help, privacy ----------
@@ -253,8 +308,8 @@ namespace FruitTree
             if (card != null) UiStyle.Anchor(card.rectTransform, new Vector2(.09f, .06f), new Vector2(.91f, .9f));
             Text title = Find<Text>(root, "Paused Title");
             if (title != null) UiStyle.Anchor(title.rectTransform, new Vector2(.15f, .79f), new Vector2(.85f, .865f));
-            Place(root, "Resume", ButtonLook.Primary, UiStyle.Play, .655f, .75f, 52);
-            Place(root, "Tree Collection", ButtonLook.Green, UiStyle.Park, .55f, .632f, 44);
+            Place(root, "Resume", ButtonLook.Green, UiStyle.Play, .655f, .75f, 48);
+            Place(root, "Tree Collection", ButtonLook.Cream, UiStyle.Park, .55f, .632f, 42);
             Place(root, "Pause Settings", ButtonLook.Cream, UiStyle.Settings, .452f, .532f, 42);
             Button sound = Place(root, "Sound", ButtonLook.Cream, UiStyle.VolumeOn, .354f, .434f, 42);
             IconLabel soundLayout = sound != null ? sound.GetComponent<IconLabel>() : null;
@@ -299,92 +354,75 @@ namespace FruitTree
             if (flow.gameplayControls == null) return;
             Transform hud = flow.gameplayControls.transform;
 
+            // The harvest as a frosted pill at the top: the fruit, the count and a thin white line.
             var counter = Find<RoundedPanel>(hud, "Counter Background");
             if (counter != null)
             {
-                UiStyle.Anchor(counter.rectTransform, new Vector2(.29f, .872f), new Vector2(.71f, .968f));
-                UiStyle.PaintCard(counter, 50f);
-                counter.SetOutline(UiStyle.PaperEdge, 4f);
-                counter.ShadowOffset = new Vector2(0f, -8f);
+                UiStyle.Anchor(counter.rectTransform, new Vector2(.3f, .894f), new Vector2(.7f, .952f));
+                UiStyle.PaintGlass(counter, 70f);
                 RawImage fruit = FruitBadge.Create(hud, flow.orchard);
                 fruit.transform.SetSiblingIndex(counter.transform.GetSiblingIndex() + 1);
                 var fruitRect = fruit.rectTransform;
-                fruitRect.anchorMin = fruitRect.anchorMax = new Vector2(.29f, .925f);
-                fruitRect.sizeDelta = new Vector2(80f, 80f);
-                fruitRect.anchoredPosition = new Vector2(64f, 0f);
+                fruitRect.anchorMin = fruitRect.anchorMax = new Vector2(.3f, .923f);
+                fruitRect.sizeDelta = new Vector2(64f, 64f);
+                fruitRect.anchoredPosition = new Vector2(62f, 0f);
             }
             Text count = Find<Text>(hud, "Apple Counter");
             if (count != null)
             {
-                UiStyle.Anchor(count.rectTransform, new Vector2(.29f, .886f), new Vector2(.71f, .962f));
-                count.rectTransform.offsetMin = new Vector2(104f, 0f);
-                count.rectTransform.offsetMax = new Vector2(-22f, 0f);
-                count.font = UiStyle.TitleFont;
-                count.color = UiStyle.Ink;
-                count.fontSize = 60;
-                count.resizeTextMaxSize = 60;
+                UiStyle.Anchor(count.rectTransform, new Vector2(.3f, .905f), new Vector2(.7f, .95f));
+                count.rectTransform.offsetMin = new Vector2(100f, 0f);
+                count.rectTransform.offsetMax = new Vector2(-30f, 0f);
+                UiStyle.GlassText(count, UiStyle.LabelFont, 50);
             }
             var track = Find<RoundedPanel>(hud, "Harvest Progress Track");
             if (track != null)
             {
-                UiStyle.Anchor(track.rectTransform, new Vector2(.38f, .8805f), new Vector2(.66f, .8875f));
-                UiStyle.PaintInset(track, UiStyle.Track);
-                track.CornerRadius = 8f;
+                UiStyle.Anchor(track.rectTransform, new Vector2(.4f, .9035f), new Vector2(.66f, .9065f));
+                UiStyle.PaintInset(track, new Color(1f, 1f, 1f, .32f));
+                track.CornerRadius = 4f;
                 var fill = Find<RoundedPanel>(track.transform, "Harvest Progress Fill");
                 if (fill != null)
                 {
-                    UiStyle.Colors(ButtonLook.Primary, out Color top, out Color bottom, out _, out _);
-                    UiStyle.PaintInset(fill, top);
-                    fill.BottomColor = bottom;
-                    fill.CornerRadius = 8f;
+                    UiStyle.PaintInset(fill, Color.white);
+                    fill.CornerRadius = 4f;
                 }
             }
             Text treeName = Find<Text>(hud, "Current Tree Name");
             if (treeName != null)
             {
-                var pill = Shape("Tree Name Pill", hud, new Vector2(.345f, .834f), new Vector2(.655f, .864f));
-                pill.transform.SetSiblingIndex(treeName.transform.GetSiblingIndex());
-                UiStyle.Paint(pill, ButtonLook.Green, 4f);
-                pill.raycastTarget = false;
-                UiStyle.Anchor(treeName.rectTransform, new Vector2(.345f, .834f), new Vector2(.655f, .864f));
-                treeName.rectTransform.offsetMin = new Vector2(16f, 2f);
-                treeName.rectTransform.offsetMax = new Vector2(-16f, 0f);
-                treeName.font = UiStyle.TitleFont;
-                treeName.color = Color.white;
-                treeName.fontSize = 30;
-                treeName.resizeTextMaxSize = 30;
-                UiStyle.SetShadow(treeName, true);
+                UiStyle.Anchor(treeName.rectTransform, new Vector2(.3f, .862f), new Vector2(.7f, .89f));
+                UiStyle.GlassText(treeName, UiStyle.LabelFont, 28);
+                treeName.color = new Color(1f, 1f, 1f, .9f);
             }
 
-            RoundButton(Find<Button>(hud, "Pause"), UiStyle.Pause, new Vector2(.905f, .92f));
+            RoundButton(Find<Button>(hud, "Pause"), UiStyle.Pause, new Vector2(.9f, .923f));
             Button calm = Find<Button>(hud, "Calm");
             if (calm != null)
             {
                 foreach (RawImage moon in calm.GetComponentsInChildren<RawImage>(true)) moon.gameObject.SetActive(false);
-                RoundButton(calm, UiStyle.Moon, new Vector2(.095f, .92f));
+                RoundButton(calm, UiStyle.Moon, new Vector2(.1f, .923f));
             }
 
             var hintFace = Find<RoundedPanel>(hud, "Hint Background");
             if (hintFace != null)
             {
-                UiStyle.Anchor(hintFace.rectTransform, new Vector2(.12f, .045f), new Vector2(.88f, .108f));
-                UiStyle.PaintCard(hintFace, 40f);
-                hintFace.SetOutline(UiStyle.PaperEdge, 3f);
-                hintFace.color = new Color(1f, .976f, .918f, .95f);
-                hintFace.ShadowOffset = new Vector2(0f, -6f);
+                UiStyle.Anchor(hintFace.rectTransform, new Vector2(.15f, .05f), new Vector2(.85f, .092f));
+                UiStyle.PaintGlass(hintFace, 50f);
             }
             Text hint = Find<Text>(hud, "Control Hint");
             if (hint != null)
             {
-                UiStyle.Anchor(hint.rectTransform, new Vector2(.14f, .049f), new Vector2(.86f, .104f));
-                UiStyle.StyleBody(hint, UiStyle.Ink, 36);
+                UiStyle.Anchor(hint.rectTransform, new Vector2(.17f, .052f), new Vector2(.83f, .09f));
+                UiStyle.GlassText(hint, UiPolish.Font, 30);
             }
 
             Button find = Find<Button>(hud, "Find Remaining Fruit");
             if (find != null)
             {
-                UiStyle.Anchor((RectTransform)find.transform, new Vector2(.6f, .132f), new Vector2(.94f, .198f));
-                UiStyle.StyleButton(find, ButtonLook.Green, UiStyle.Search, 36);
+                UiStyle.Anchor((RectTransform)find.transform, new Vector2(.58f, .112f), new Vector2(.94f, .164f));
+                UiStyle.StyleButton(find, ButtonLook.Glass, UiStyle.Search, 30);
+                if (find.targetGraphic is RoundedPanel face) face.CornerRadius = 62f;
             }
             var done = Find<RoundedPanel>(hud, "Quiet Harvest Completion");
             if (done != null)
@@ -402,8 +440,9 @@ namespace FruitTree
             Button next = Find<Button>(hud, "Completion Next Tree");
             if (next != null)
             {
-                UiStyle.Anchor((RectTransform)next.transform, new Vector2(.25f, .132f), new Vector2(.75f, .215f));
-                UiStyle.StyleButton(next, ButtonLook.Primary, UiStyle.Forward, 46);
+                UiStyle.Anchor((RectTransform)next.transform, new Vector2(.2f, .132f), new Vector2(.8f, .2f));
+                UiStyle.StyleButton(next, ButtonLook.Primary, UiStyle.Forward, 44);
+                if (next.targetGraphic is RoundedPanel face) face.CornerRadius = 82f;
             }
 
             if (flow.zenExitPanel != null)
@@ -411,8 +450,9 @@ namespace FruitTree
                 Button leave = Find<Button>(flow.zenExitPanel.transform, "Leave Zen Mode");
                 if (leave != null)
                 {
-                    UiStyle.Anchor((RectTransform)leave.transform, new Vector2(.32f, .912f), new Vector2(.68f, .966f));
-                    UiStyle.StyleButton(leave, ButtonLook.Cream, UiStyle.Close, 34);
+                    UiStyle.Anchor((RectTransform)leave.transform, new Vector2(.32f, .9f), new Vector2(.68f, .948f));
+                    UiStyle.StyleButton(leave, ButtonLook.Glass, UiStyle.Close, 30);
+                    if (leave.targetGraphic is RoundedPanel face) face.CornerRadius = 58f;
                     var fade = leave.gameObject.GetComponent<CanvasGroup>();
                     if (fade == null) fade = leave.gameObject.AddComponent<CanvasGroup>();
                     fade.alpha = .82f;
@@ -420,7 +460,7 @@ namespace FruitTree
             }
         }
 
-        /// <summary>A round cream button with a single icon, kept round on any screen shape.</summary>
+        /// <summary>A round frosted button with a single white icon, kept round on any screen shape.</summary>
         private static void RoundButton(Button button, string glyph, Vector2 at)
         {
             if (button == null) return;
@@ -429,12 +469,13 @@ namespace FruitTree
             rect.pivot = new Vector2(.5f, .5f);
             rect.sizeDelta = new Vector2(116f, 116f);
             rect.anchoredPosition = Vector2.zero;
-            UiStyle.StyleButton(button, ButtonLook.Cream);
+            UiStyle.StyleButton(button, ButtonLook.Glass);
             var face = button.targetGraphic as RoundedPanel;
             if (face != null) face.CornerRadius = 58f;
             foreach (Text text in button.GetComponentsInChildren<Text>(true))
                 if (!UiStyle.IsIcon(text)) text.enabled = false;
-            Text icon = UiStyle.Icon(rect, glyph, 64, UiStyle.ButtonInk, "Round Icon");
+            Text icon = UiStyle.Icon(rect, glyph, 56, UiStyle.GlassInk, "Round Icon");
+            UiStyle.SetShadow(icon, true, .3f);
             UiStyle.Fill(icon.rectTransform);
         }
 
@@ -449,31 +490,11 @@ namespace FruitTree
             UiStyle.PaintCard(card);
             Text heading = Find<Text>(overlay.transform, titleName);
             UiStyle.StyleTitle(heading, title, 76);
-            Decorate(heading);
             foreach (Text text in overlay.GetComponentsInChildren<Text>(true))
                 if (text != heading && text.GetComponentInParent<Button>(true) == null && !UiStyle.IsIcon(text))
                     UiStyle.StyleBody(text, UiStyle.Ink);
             PanelEntrance.For(overlay, card != null ? card.rectTransform : null);
             return card;
-        }
-
-        /// <summary>Two small leaves either side of a window title.</summary>
-        public static void Decorate(Text title)
-        {
-            if (title == null || UiStyle.IconFont == null || title.transform.Find("Title Leaf Left") != null) return;
-            title.resizeTextForBestFit = false;
-            float half = title.preferredWidth * .5f + 46f;
-            for (int side = -1; side <= 1; side += 2)
-            {
-                Text leaf = UiStyle.Icon(title.transform, UiStyle.Leaf2, 52, UiStyle.Leaf,
-                    side < 0 ? "Title Leaf Left" : "Title Leaf Right");
-                var rect = leaf.rectTransform;
-                rect.anchorMin = rect.anchorMax = new Vector2(.5f, .5f);
-                rect.sizeDelta = new Vector2(60f, 60f);
-                rect.anchoredPosition = new Vector2(side * half, 2f);
-                rect.localScale = new Vector3(side < 0 ? -1f : 1f, 1f, 1f);
-                rect.localRotation = Quaternion.Euler(0f, 0f, side * -12f);
-            }
         }
 
         private static RoundedPanel Shape(string name, Transform parent, Vector2 min, Vector2 max)

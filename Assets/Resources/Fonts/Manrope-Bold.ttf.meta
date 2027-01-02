@@ -1,5 +1,5 @@
 fileFormatVersion: 2
-guid: a164ffe3bc5a41b699cde393a369feee
+guid: 981a87e24a4a0054f864f647031740e3
 TrueTypeFontImporter:
   externalObjects: {}
   serializedVersion: 4
@@ -9,7 +9,7 @@ TrueTypeFontImporter:
   characterPadding: 1
   includeFontData: 1
   fontNames:
-  - Sniglet
+  - Manrope
   fallbackFontReferences: []
   customCharacters: 
   fontRenderingMode: 0

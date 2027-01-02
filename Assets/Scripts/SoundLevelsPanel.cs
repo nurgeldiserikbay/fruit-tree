@@ -74,7 +74,6 @@ namespace FruitTree
             Text title = panel.Label("Title", root, "", 70, UiStyle.Title, TextAnchor.MiddleCenter,
                 new Vector2(.12f, .69f), new Vector2(.88f, .77f));
             UiStyle.StyleTitle(title, "Sound Levels", 70);
-            UiSkin.Decorate(title);
             panel.Row(root, "Music", "piano", UiStyle.Music, UiStyle.Berry, AudioChannel.Music, .57f);
             panel.Row(root, "Nature", "rain, birds, brook", UiStyle.Leaf2, UiStyle.Leaf, AudioChannel.Nature, .45f);
             panel.Row(root, "Effects", "picking, leaves", UiStyle.Tap, UiStyle.Orange, AudioChannel.Effects, .33f);
@@ -107,7 +106,7 @@ namespace FruitTree
             string hint = "<size=27><color=#" + ColorUtility.ToHtmlStringRGB(UiStyle.Muted) + ">   " + caption + "</color></size>";
             Text rowName = Label(title + " Label", root, title + hint, 38, UiStyle.ButtonInk, TextAnchor.MiddleLeft,
                 new Vector2(.14f, y + .045f), new Vector2(.72f, y + .09f));
-            rowName.font = UiStyle.TitleFont;
+            rowName.font = UiStyle.LabelFont;
             rowName.supportRichText = true;
             rowName.horizontalOverflow = HorizontalWrapMode.Overflow;
             rowName.rectTransform.offsetMin = new Vector2(84f, 0f);

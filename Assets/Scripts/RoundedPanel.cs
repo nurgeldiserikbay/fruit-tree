@@ -87,18 +87,18 @@ namespace FruitTree
             // Everything the shadow falls from: the face, its rim below and its outline.
             Rect body = Grow(rect, rim);
             body.yMin -= lip;
+            // A see-through face (frosted glass) must not show what is drawn under
+            // it, so its shadow and outline are rings round it, never fills.
+            bool clear = color.a < SolidAlpha;
             if (shadowColor.a > .001f)
             {
-                // Two layers: a wider faint halo and a tighter darker core read as soft.
-                Color halo = shadowColor;
-                halo.a *= .45f;
-                Rect wide = body;
-                wide.position += shadowOffset;
-                wide.xMin -= 3f; wide.xMax += 3f; wide.yMin -= 4f;
-                AddShape(helper, wide, radius + rim + 3f, halo, halo);
-                Rect core = body;
-                core.position += shadowOffset * .6f;
-                AddShape(helper, core, radius + rim, shadowColor, shadowColor);
+                // A soft shadow: it fades out from the edge. Glass keeps it round
+                // its edge; a solid face casts it a little below.
+                Rect drop = body;
+                if (!clear) drop.position += shadowOffset * .5f;
+                float spread = Mathf.Max(8f, shadowOffset.magnitude * 1.6f);
+                if (!clear) AddShape(helper, drop, radius + rim, shadowColor, shadowColor);
+                AddRing(helper, drop, radius + rim, spread, shadowColor, new Color(shadowColor.r, shadowColor.g, shadowColor.b, 0f));
             }
             if (lip > 0f)
             {
@@ -106,7 +106,11 @@ namespace FruitTree
                 under.y -= lip;
                 AddShape(helper, under, radius + rim, lipColor, lipColor);
             }
-            if (rim > 0f) AddShape(helper, Grow(rect, rim), radius + rim, outlineColor, outlineColor);
+            if (rim > 0f)
+            {
+                if (clear) AddRing(helper, rect, radius, rim, outlineColor, outlineColor);
+                else AddShape(helper, Grow(rect, rim), radius + rim, outlineColor, outlineColor);
+            }
             Color top = color;
             Color bottom = bottomColor.a > .001f ? bottomColor : top;
             bottom.a *= top.a;
@@ -126,9 +130,29 @@ namespace FruitTree
             }
         }
 
+        /// <summary>A face less opaque than this is see-through: its shadow and outline become rings.</summary>
+        public const float SolidAlpha = .8f;
+        private const int Perimeter = 4 * (CornerSteps + 1);
+
         private static Rect Grow(Rect rect, float by)
         {
             return new Rect(rect.xMin - by, rect.yMin - by, rect.width + by * 2f, rect.height + by * 2f);
+        }
+
+        // Point <paramref name="index"/> of the rounded outline, counter-clockwise from the bottom right.
+        private static Vector2 Outline(Rect rect, float radius, int index)
+        {
+            int corner = index / (CornerSteps + 1), step = index % (CornerSteps + 1);
+            Vector2 pivot;
+            switch (corner)
+            {
+                case 0: pivot = new Vector2(rect.xMax - radius, rect.yMin + radius); break;
+                case 1: pivot = new Vector2(rect.xMax - radius, rect.yMax - radius); break;
+                case 2: pivot = new Vector2(rect.xMin + radius, rect.yMax - radius); break;
+                default: pivot = new Vector2(rect.xMin + radius, rect.yMin + radius); break;
+            }
+            float radians = (corner * 90f - 90f + step * (90f / CornerSteps)) * Mathf.Deg2Rad;
+            return pivot + new Vector2(Mathf.Cos(radians), Mathf.Sin(radians)) * radius;
         }
 
         private static void AddShape(VertexHelper helper, Rect rect, float radius, Color top, Color bottom)
@@ -138,29 +162,44 @@ namespace FruitTree
             mid.color = Color.Lerp(bottom, top, .5f);
             mid.position = rect.center;
             helper.AddVert(mid);
-            for (int corner = 0; corner < 4; corner++)
+            for (int i = 0; i < Perimeter; i++)
             {
-                Vector2 pivot;
-                switch (corner)
-                {
-                    case 0: pivot = new Vector2(rect.xMax - radius, rect.yMin + radius); break;
-                    case 1: pivot = new Vector2(rect.xMax - radius, rect.yMax - radius); break;
-                    case 2: pivot = new Vector2(rect.xMin + radius, rect.yMax - radius); break;
-                    default: pivot = new Vector2(rect.xMin + radius, rect.yMin + radius); break;
-                }
-                for (int step = 0; step <= CornerSteps; step++)
-                {
-                    float radians = (corner * 90f - 90f + step * (90f / CornerSteps)) * Mathf.Deg2Rad;
-                    var vertex = UIVertex.simpleVert;
-                    Vector2 position = pivot + new Vector2(Mathf.Cos(radians), Mathf.Sin(radians)) * radius;
-                    vertex.position = position;
-                    vertex.color = Color.Lerp(bottom, top, (position.y - rect.yMin) / rect.height);
-                    helper.AddVert(vertex);
-                }
+                var vertex = UIVertex.simpleVert;
+                Vector2 position = Outline(rect, radius, i);
+                vertex.position = position;
+                vertex.color = Color.Lerp(bottom, top, (position.y - rect.yMin) / rect.height);
+                helper.AddVert(vertex);
             }
-            int perimeter = 4 * (CornerSteps + 1);
-            for (int i = 1; i <= perimeter; i++)
-                helper.AddTriangle(first, first + i, first + i % perimeter + 1);
+            for (int i = 1; i <= Perimeter; i++)
+                helper.AddTriangle(first, first + i, first + i % Perimeter + 1);
+        }
+
+        /// <summary>A band <paramref name="width"/> wide round a rounded rectangle, fading from its inner colour to its outer.</summary>
+        private static void AddRing(VertexHelper helper, Rect inner, float radius, float width, Color innerColor, Color outerColor)
+        {
+            int first = helper.currentVertCount;
+            Rect outer = Grow(inner, width);
+            for (int i = 0; i < Perimeter; i++)
+            {
+                var vertex = UIVertex.simpleVert;
+                vertex.position = Outline(inner, radius, i);
+                vertex.color = innerColor;
+                helper.AddVert(vertex);
+            }
+            for (int i = 0; i < Perimeter; i++)
+            {
+                var vertex = UIVertex.simpleVert;
+                vertex.position = Outline(outer, radius + width, i);
+                vertex.color = outerColor;
+                helper.AddVert(vertex);
+            }
+            for (int i = 0; i < Perimeter; i++)
+            {
+                int a = first + i, b = first + (i + 1) % Perimeter;
+                int c = a + Perimeter, d = b + Perimeter;
+                helper.AddTriangle(a, c, d);
+                helper.AddTriangle(a, d, b);
+            }
         }
     }
 }

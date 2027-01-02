@@ -33,11 +33,11 @@ namespace FruitTree
         /// <summary>Share of the screen height left free between the garden card and its buttons.</summary>
         public const float GardenVisibleHeight = .58f;
         // The home screen: the whole tree stands on the meadow, seen from across it,
-        // its top just under the title and its foot above the buttons.
+        // the title in the sky above its crown and its foot above the buttons.
         public const float HomeViewPitch = 6f;
         /// <summary>Where the tree's top and foot sit, as shares of half the screen height above and below its centre.</summary>
-        public const float HomeTopOnScreen = .78f, HomeFootOnScreen = .45f;
-        public const float HomeNearestDistance = 8f, HomeFarthestDistance = 16f;
+        public const float HomeTopOnScreen = .56f, HomeFootOnScreen = .44f;
+        public const float HomeNearestDistance = 8f, HomeFarthestDistance = 18f;
         /// <summary>Seconds the camera takes to glide between the home view and the tree.</summary>
         public const float GlideSeconds = 1.4f;
         private float wantedYaw, wantedPitch, wantedDistance, wantedFocusHeight;

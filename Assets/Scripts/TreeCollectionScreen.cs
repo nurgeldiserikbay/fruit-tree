@@ -66,7 +66,6 @@ namespace FruitTree
             Text title = screen.Label("Title", rect, "", 76, UiStyle.Title, TextAnchor.MiddleCenter,
                 new Vector2(.06f, .915f), new Vector2(.94f, .975f));
             UiStyle.StyleTitle(title, "My Trees", 76);
-            UiSkin.Decorate(title);
             screen.Label("Subtitle", rect, "Pick every fruit on a tree to open the next one",
                 30, UiStyle.Muted, TextAnchor.MiddleCenter, new Vector2(.06f, .875f), new Vector2(.94f, .915f));
             screen.BuildList(rect, treeCount);

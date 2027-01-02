@@ -1,5 +1,5 @@
 fileFormatVersion: 2
-guid: 4ffb3970c131a51448c5f5e72b89132b
+guid: 99f262edd5c7d66419821c9d17613012
 TrueTypeFontImporter:
   externalObjects: {}
   serializedVersion: 4
@@ -9,7 +9,7 @@ TrueTypeFontImporter:
   characterPadding: 1
   includeFontData: 1
   fontNames:
-  - Varela Round
+  - Manrope
   fallbackFontReferences: []
   customCharacters: 
   fontRenderingMode: 0
